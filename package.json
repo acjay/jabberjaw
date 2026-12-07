@@ -1,0 +1,27 @@
+{
+  "name": "jabberjaw",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Location-aware, podcast-style narration about the places you pass.",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false --ignore 'src/**' server/index.ts",
+    "build": "vite build",
+    "start": "NODE_ENV=production tsx server/index.ts",
+    "check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
