@@ -1,14 +1,14 @@
-import type { LatLon } from "./geo.ts";
+import type { LatLon } from './geo.ts';
 
-export type TravelMode = "driving" | "walking";
-export type StoryLength = "short" | "medium" | "long";
+export type TravelMode = 'driving' | 'walking';
+export type StoryLength = 'short' | 'medium' | 'long';
 
 /** Something the narrator could talk about. */
 export interface Candidate {
   /** Stable id used to track what's been told, e.g. "wiki:12345" or "place:town:Metuchen". */
   id: string;
   name: string;
-  kind: "wikipedia" | "road" | "neighborhood" | "town" | "county" | "state";
+  kind: 'wikipedia' | 'road' | 'neighborhood' | 'town' | 'county' | 'state';
   /** Short description, e.g. Wikipedia's "Borough in Middlesex County, New Jersey". */
   description?: string;
   /** Background facts handed to the LLM (e.g. the Wikipedia intro). */
@@ -55,9 +55,9 @@ export interface StoryRequest {
 
 /** Newline-delimited JSON events streamed back from POST /api/story. */
 export type StoryEvent =
-  | { type: "context"; placeLine: string; candidates: ScoredCandidate[] }
-  | { type: "subject"; subject: ScoredCandidate }
-  | { type: "title"; title: string }
-  | { type: "text"; delta: string }
-  | { type: "done" }
-  | { type: "error"; message: string };
+  | { type: 'context'; placeLine: string; candidates: ScoredCandidate[] }
+  | { type: 'subject'; subject: ScoredCandidate }
+  | { type: 'title'; title: string }
+  | { type: 'text'; delta: string }
+  | { type: 'done' }
+  | { type: 'error'; message: string };

@@ -2,8 +2,8 @@
  * Choosing what to talk about next. This is the heart of "does it feel right?", so every
  * knob lives in TUNING and every score carries a human-readable explanation for the debug panel.
  */
-import { angleDiff } from "../shared/geo.ts";
-import type { Candidate, ScoredCandidate, StoryRequest, TravelMode } from "../shared/types.ts";
+import { angleDiff } from '../shared/geo.ts';
+import type { Candidate, ScoredCandidate, StoryRequest, TravelMode } from '../shared/types.ts';
 
 export const TUNING = {
   /** How far to look for Wikipedia articles. */
@@ -20,7 +20,7 @@ export const TUNING = {
   areaWeight: {
     driving: { road: 2.2, neighborhood: 1.2, town: 2.0, county: 0.9, state: 0.6 },
     walking: { road: 1.0, neighborhood: 2.2, town: 1.5, county: 0.6, state: 0.3 },
-  } as Record<TravelMode, Record<Exclude<Candidate["kind"], "wikipedia">, number>>,
+  } as Record<TravelMode, Record<Exclude<Candidate['kind'], 'wikipedia'>, number>>,
   /** Things ahead beat things behind: you'll see them while you hear about them. */
   heading: { aheadDeg: 60, ahead: 1.4, sideDeg: 110, side: 1.0, behind: 0.5 },
   /** Each previous story about a subject multiplies its score by this. */
@@ -36,21 +36,19 @@ export function articleSignificance(bytes = 1000): number {
 
 export function scoreCandidates(
   candidates: Candidate[],
-  req: Pick<StoryRequest, "heading" | "speed" | "mode" | "told">,
+  req: Pick<StoryRequest, 'heading' | 'speed' | 'mode' | 'told'>,
   random: () => number = Math.random,
 ): ScoredCandidate[] {
   const { mode } = req;
-  const half = mode === "walking"
-    ? TUNING.halfDistanceM.walking()
-    : TUNING.halfDistanceM.driving(req.speed);
-  const moving = req.heading != null && (req.speed ?? 0) > (mode === "walking" ? 0.5 : 3);
+  const half = mode === 'walking' ? TUNING.halfDistanceM.walking() : TUNING.halfDistanceM.driving(req.speed);
+  const moving = req.heading != null && (req.speed ?? 0) > (mode === 'walking' ? 0.5 : 3);
 
   return candidates
     .map((c) => {
       const parts: string[] = [];
       let score: number;
 
-      if (c.kind === "wikipedia") {
+      if (c.kind === 'wikipedia') {
         score = articleSignificance(c.articleBytes);
         parts.push(`size ${score.toFixed(2)}`);
         const d = c.distanceM ?? 0;
@@ -62,7 +60,7 @@ export function scoreCandidates(
           const h = TUNING.heading;
           const f = diff <= h.aheadDeg ? h.ahead : diff <= h.sideDeg ? h.side : h.behind;
           score *= f;
-          parts.push(`${diff <= h.aheadDeg ? "ahead" : diff <= h.sideDeg ? "beside" : "behind"} ×${f}`);
+          parts.push(`${diff <= h.aheadDeg ? 'ahead' : diff <= h.sideDeg ? 'beside' : 'behind'} ×${f}`);
         }
       } else {
         score = TUNING.areaWeight[mode][c.kind];
@@ -80,7 +78,7 @@ export function scoreCandidates(
       score *= j;
       parts.push(`jitter ×${j.toFixed(2)}`);
 
-      return { ...c, score, why: parts.join(", ") };
+      return { ...c, score, why: parts.join(', ') };
     })
     .sort((a, b) => b.score - a.score);
 }

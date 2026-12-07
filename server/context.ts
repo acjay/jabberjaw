@@ -6,11 +6,11 @@
  * Both services have usage policies (identify yourself, Nominatim ≤ 1 req/s). Fine for a
  * prototype; a real deployment would want its own geocoder or a paid provider.
  */
-import { bearingDeg, distanceM, type LatLon } from "../shared/geo.ts";
-import type { Candidate } from "../shared/types.ts";
+import { bearingDeg, distanceM, type LatLon } from '../shared/geo.ts';
+import type { Candidate } from '../shared/types.ts';
 
-const USER_AGENT = "Jabberjaw/0.1 (location-aware narration prototype)";
-const WIKI_API = "https://en.wikipedia.org/w/api.php";
+const USER_AGENT = 'Jabberjaw/0.1 (location-aware narration prototype)';
+const WIKI_API = 'https://en.wikipedia.org/w/api.php';
 
 export interface Place {
   /** e.g. "Lincoln Highway, Metuchen, Middlesex County, New Jersey" */
@@ -28,17 +28,14 @@ export interface Surroundings {
   candidates: Candidate[];
 }
 
-export async function gatherSurroundings(
-  pos: LatLon,
-  radiusM: number,
-): Promise<Surroundings> {
+export async function gatherSurroundings(pos: LatLon, radiusM: number): Promise<Surroundings> {
   const [place, articles] = await Promise.all([
     reverseGeocode(pos).catch((e) => {
-      console.warn("Reverse geocoding failed:", e);
+      console.warn('Reverse geocoding failed:', e);
       return { line: `${pos.lat.toFixed(4)}, ${pos.lon.toFixed(4)}` } as Place;
     }),
     nearbyArticles(pos, radiusM).catch((e) => {
-      console.warn("Wikipedia geosearch failed:", e);
+      console.warn('Wikipedia geosearch failed:', e);
       return [] as Candidate[];
     }),
   ]);
@@ -49,7 +46,7 @@ export async function gatherSurroundings(
 export function mergeCandidates(place: Place, articles: Candidate[]): Candidate[] {
   const areas: Candidate[] = [];
   const state = place.state;
-  const add = (kind: Candidate["kind"], name: string | undefined, wikiTitles: string[]) => {
+  const add = (kind: Candidate['kind'], name: string | undefined, wikiTitles: string[]) => {
     if (!name) return;
     // If geosearch already found this place's own article, promote it rather than duplicate it.
     const i = articles.findIndex((a) => wikiTitles.includes(a.name));
@@ -64,18 +61,14 @@ export function mergeCandidates(place: Place, articles: Candidate[]): Candidate[
   };
 
   if (place.road?.major) {
-    const label = place.road.ref && place.road.ref !== place.road.name
-      ? `${place.road.name} (${place.road.ref})`
-      : place.road.name;
-    add("road", label, place.road.wikipedia ? [place.road.wikipedia] : []);
+    const label =
+      place.road.ref && place.road.ref !== place.road.name ? `${place.road.name} (${place.road.ref})` : place.road.name;
+    add('road', label, place.road.wikipedia ? [place.road.wikipedia] : []);
   }
-  add("neighborhood", place.neighborhood, [
-    `${place.neighborhood}, ${place.town}`,
-    `${place.neighborhood}, ${state}`,
-  ]);
-  add("town", place.town, [`${place.town}, ${state}`, `${place.town}`]);
-  add("county", place.county, [`${place.county}, ${state}`]);
-  add("state", state, [`${state}`, `${state} (U.S. state)`]);
+  add('neighborhood', place.neighborhood, [`${place.neighborhood}, ${place.town}`, `${place.neighborhood}, ${state}`]);
+  add('town', place.town, [`${place.town}, ${state}`, `${place.town}`]);
+  add('county', place.county, [`${place.county}, ${state}`]);
+  add('state', state, [`${state}`, `${state} (U.S. state)`]);
 
   return [...areas, ...articles];
 }
@@ -86,14 +79,7 @@ export function mergeCandidates(place: Place, articles: Candidate[]): Candidate[
 let lastNominatimCall = 0;
 const placeCache = new Map<string, Place>();
 
-const MAJOR_ROADS = new Set([
-  "motorway",
-  "trunk",
-  "primary",
-  "secondary",
-  "motorway_link",
-  "trunk_link",
-]);
+const MAJOR_ROADS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'motorway_link', 'trunk_link']);
 
 async function reverseGeocode(pos: LatLon): Promise<Place> {
   // ~10 m grid: plenty for "which road am I on", and avoids re-asking when parked.
@@ -106,18 +92,18 @@ async function reverseGeocode(pos: LatLon): Promise<Place> {
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastNominatimCall = Date.now();
 
-  const url = new URL("https://nominatim.openstreetmap.org/reverse");
+  const url = new URL('https://nominatim.openstreetmap.org/reverse');
   url.search = new URLSearchParams({
-    format: "jsonv2",
+    format: 'jsonv2',
     lat: String(pos.lat),
     lon: String(pos.lon),
-    zoom: "17", // major and minor streets
-    addressdetails: "1",
-    extratags: "1",
-    namedetails: "1",
+    zoom: '17', // major and minor streets
+    addressdetails: '1',
+    extratags: '1',
+    namedetails: '1',
   }).toString();
   const res = await fetch(url, {
-    headers: { "User-Agent": USER_AGENT },
+    headers: { 'User-Agent': USER_AGENT },
     signal: AbortSignal.timeout(6000),
   });
   if (!res.ok) throw new Error(`Nominatim ${res.status}`);
@@ -131,21 +117,19 @@ export function parseNominatim(data: any): Place {
   const town = a.city ?? a.town ?? a.village ?? a.hamlet ?? a.municipality;
   const neighborhood = a.neighbourhood ?? a.suburb ?? a.quarter ?? a.city_district;
 
-  let road: Place["road"];
+  let road: Place['road'];
   if (a.road) {
-    const isTheRoad = data.category === "highway" || data.class === "highway";
+    const isTheRoad = data.category === 'highway' || data.class === 'highway';
     const wiki: string | undefined = isTheRoad ? data.extratags?.wikipedia : undefined;
     road = {
       name: a.road,
       ref: isTheRoad ? data.namedetails?.ref : undefined,
       major: isTheRoad && (MAJOR_ROADS.has(data.type) || !!wiki),
-      wikipedia: wiki?.startsWith("en:") ? wiki.slice(3) : undefined,
+      wikipedia: wiki?.startsWith('en:') ? wiki.slice(3) : undefined,
     };
   }
 
-  const line = [a.road, neighborhood, town, a.county, a.state, a.country]
-    .filter(Boolean)
-    .join(", ");
+  const line = [a.road, neighborhood, town, a.county, a.state, a.country].filter(Boolean).join(', ');
   return {
     line,
     road,
@@ -163,13 +147,13 @@ export function parseNominatim(data: any): Place {
 async function wikiQuery(params: Record<string, string>): Promise<any> {
   const url = new URL(WIKI_API);
   url.search = new URLSearchParams({
-    action: "query",
-    format: "json",
-    formatversion: "2",
+    action: 'query',
+    format: 'json',
+    formatversion: '2',
     ...params,
   }).toString();
   const res = await fetch(url, {
-    headers: { "User-Agent": USER_AGENT },
+    headers: { 'User-Agent': USER_AGENT },
     signal: AbortSignal.timeout(6000),
   });
   if (!res.ok) throw new Error(`Wikipedia ${res.status}`);
@@ -184,12 +168,12 @@ async function nearbyArticles(pos: LatLon, radiusM: number): Promise<Candidate[]
   let articles = articleCache.get(key);
   if (!articles) {
     const data = await wikiQuery({
-      generator: "geosearch",
+      generator: 'geosearch',
       ggscoord: `${pos.lat}|${pos.lon}`,
       ggsradius: String(Math.min(10_000, Math.round(radiusM))), // API maximum is 10 km
-      ggslimit: "50",
-      prop: "coordinates|description|info|pageprops",
-      ppprop: "disambiguation",
+      ggslimit: '50',
+      prop: 'coordinates|description|info|pageprops',
+      ppprop: 'disambiguation',
     });
     articles = parseGeosearch(data);
     articleCache.set(key, articles);
@@ -202,17 +186,17 @@ async function nearbyArticles(pos: LatLon, radiusM: number): Promise<Candidate[]
 }
 
 export function parseGeosearch(data: any): Candidate[] {
-    const pages: any[] = data?.query?.pages ?? [];
+  const pages: any[] = data?.query?.pages ?? [];
   return pages
-    .filter((p) => p.coordinates?.[0] && !(p.pageprops && "disambiguation" in p.pageprops))
+    .filter((p) => p.coordinates?.[0] && !(p.pageprops && 'disambiguation' in p.pageprops))
     .map((p) => ({
       id: `wiki:${p.pageid}`,
-      kind: "wikipedia" as const,
+      kind: 'wikipedia' as const,
       name: p.title,
       description: p.description,
       location: { lat: p.coordinates[0].lat, lon: p.coordinates[0].lon },
       articleBytes: p.length,
-      url: `https://en.wikipedia.org/wiki/${encodeURIComponent(p.title.replaceAll(" ", "_"))}`,
+      url: `https://en.wikipedia.org/wiki/${encodeURIComponent(p.title.replaceAll(' ', '_'))}`,
     }));
 }
 
@@ -222,27 +206,27 @@ export function parseGeosearch(data: any): Candidate[] {
  */
 export async function enrich(subject: Candidate): Promise<Candidate> {
   if (subject.extract) return subject;
-  const titles = subject.kind === "wikipedia" ? [subject.name] : subject.wikiTitles ?? [];
+  const titles = subject.kind === 'wikipedia' ? [subject.name] : (subject.wikiTitles ?? []);
 
   for (const title of titles) {
     try {
       const data = await wikiQuery({
         titles: title,
-        redirects: "1",
-        prop: "extracts|description|info|pageprops",
-        ppprop: "disambiguation",
-        explaintext: "1",
-        exsectionformat: "plain",
-        exchars: "6000", // intro plus some history is plenty to ground a few minutes of talk
+        redirects: '1',
+        prop: 'extracts|description|info|pageprops',
+        ppprop: 'disambiguation',
+        explaintext: '1',
+        exsectionformat: 'plain',
+        exchars: '6000', // intro plus some history is plenty to ground a few minutes of talk
       });
       const page = data?.query?.pages?.[0];
-      if (!page || page.missing || (page.pageprops && "disambiguation" in page.pageprops) || !page.extract) continue;
+      if (!page || page.missing || (page.pageprops && 'disambiguation' in page.pageprops) || !page.extract) continue;
       return {
         ...subject,
         description: subject.description ?? page.description,
         extract: page.extract,
         articleBytes: subject.articleBytes ?? page.length,
-        url: `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replaceAll(" ", "_"))}`,
+        url: `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replaceAll(' ', '_'))}`,
       };
     } catch (e) {
       console.warn(`Couldn't fetch Wikipedia extract for "${title}":`, e);

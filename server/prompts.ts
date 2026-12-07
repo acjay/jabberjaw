@@ -1,14 +1,14 @@
 /**
  * Everything the narrator is told. Tweak freely: this file is the voice of the product.
  */
-import { angleDiff, compassWord } from "../shared/geo.ts";
-import type { Candidate, StoryLength, StoryRequest } from "../shared/types.ts";
-import type { Place } from "./context.ts";
+import { angleDiff, compassWord } from '../shared/geo.ts';
+import type { Candidate, StoryLength, StoryRequest } from '../shared/types.ts';
+import type { Place } from './context.ts';
 
 export const WORDS: Record<StoryLength, string> = {
-  short: "about 130 words (under a minute)",
-  medium: "about 280 words (around two minutes)",
-  long: "about 430 words (around three minutes)",
+  short: 'about 130 words (under a minute)',
+  medium: 'about 280 words (around two minutes)',
+  long: 'about 430 words (around three minutes)',
 };
 
 export const SYSTEM_PROMPT = `You are Jabberjaw, the voice of an audio companion that tells people about the places they're passing through, like a well-read friend in the passenger seat or walking alongside them.
@@ -31,39 +31,35 @@ function relativeDirection(c: Candidate, heading?: number): string | undefined {
   if (heading == null) return `to the ${compassWord(c.bearing)}`;
   const diff = ((c.bearing - heading + 540) % 360) - 180; // −180..180, negative = left
   const abs = angleDiff(c.bearing, heading);
-  if (abs <= 35) return "ahead";
-  if (abs >= 145) return "behind";
-  const side = diff < 0 ? "left" : "right";
+  if (abs <= 35) return 'ahead';
+  if (abs >= 145) return 'behind';
+  const side = diff < 0 ? 'left' : 'right';
   return abs <= 70 ? `ahead on the ${side}` : abs >= 110 ? `behind on the ${side}` : `off to the ${side}`;
 }
 
 function distancePhrase(m: number, walking: boolean): string {
-  if (walking || m < 800) return `${Math.round(m / 10) * 10} meters (${Math.round(m * 3.281 / 50) * 50} feet)`;
+  if (walking || m < 800) return `${Math.round(m / 10) * 10} meters (${Math.round((m * 3.281) / 50) * 50} feet)`;
   const miles = m / 1609;
   return `${miles < 2 ? miles.toFixed(1) : Math.round(miles)} miles`;
 }
 
-export function buildStoryPrompt(
-  req: StoryRequest,
-  place: Place,
-  subject: Candidate,
-): string {
-  const walking = req.mode === "walking";
+export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candidate): string {
+  const walking = req.mode === 'walking';
   const lines: string[] = [];
 
   lines.push(`## Where the listener is`);
-  lines.push(place.line || "Unknown");
-  const how = walking ? "on foot" : "driving";
+  lines.push(place.line || 'Unknown');
+  const how = walking ? 'on foot' : 'driving';
   if (req.heading != null && (req.speed ?? 0) > 1) {
     const mph = Math.round((req.speed ?? 0) * 2.237);
-    lines.push(`They're ${how}, heading ${compassWord(req.heading)}${walking ? "" : ` at about ${mph} mph`}.`);
+    lines.push(`They're ${how}, heading ${compassWord(req.heading)}${walking ? '' : ` at about ${mph} mph`}.`);
   } else {
-    lines.push(`They're ${how}${walking ? "" : " (currently stopped or slow)"}.`);
+    lines.push(`They're ${how}${walking ? '' : ' (currently stopped or slow)'}.`);
   }
 
-  lines.push("", `## Subject of this story`);
-  lines.push(`${subject.name}${subject.description ? ` (${subject.description})` : ""}`);
-  const kindNote: Partial<Record<Candidate["kind"], string>> = {
+  lines.push('', `## Subject of this story`);
+  lines.push(`${subject.name}${subject.description ? ` (${subject.description})` : ''}`);
+  const kindNote: Partial<Record<Candidate['kind'], string>> = {
     road: "This is the road they're on right now.",
     neighborhood: "This is the neighborhood they're in right now.",
     town: "This is the town they're in right now.",
@@ -71,46 +67,50 @@ export function buildStoryPrompt(
     state: "This is the state they're in right now.",
   };
   if (kindNote[subject.kind]) lines.push(kindNote[subject.kind]!);
-  if (subject.kind === "wikipedia" && subject.distanceM != null) {
+  if (subject.kind === 'wikipedia' && subject.distanceM != null) {
     const dir = relativeDirection(subject, req.heading);
     lines.push(
       subject.distanceM < 60
         ? "It's right here, where they are."
-        : `It's about ${distancePhrase(subject.distanceM, walking)} away${dir ? `, ${dir}` : ""}.`,
+        : `It's about ${distancePhrase(subject.distanceM, walking)} away${dir ? `, ${dir}` : ''}.`,
     );
   }
 
   if (subject.extract) {
-    lines.push("", `## Background (from Wikipedia)`, subject.extract.trim());
+    lines.push('', `## Background (from Wikipedia)`, subject.extract.trim());
   } else {
-    lines.push("", "## Background", "None available; rely on what you reliably know, and keep it modest if that's not much.");
+    lines.push(
+      '',
+      '## Background',
+      "None available; rely on what you reliably know, and keep it modest if that's not much.",
+    );
   }
 
   const sameSubject = req.told.filter((t) => t.subjectId === subject.id).map((t) => t.title);
   if (sameSubject.length) {
     lines.push(
-      "",
-      "## Already told about this subject",
-      "Pick a clearly different angle from these:",
+      '',
+      '## Already told about this subject',
+      'Pick a clearly different angle from these:',
       ...sameSubject.map((t) => `- ${t}`),
     );
   }
   const recent = req.told.filter((t) => t.subjectId !== subject.id).slice(0, 8);
   if (recent.length) {
     lines.push(
-      "",
-      "## Recent stories on this trip",
+      '',
+      '## Recent stories on this trip',
       "Don't repeat their facts; a brief callback is fine if it genuinely connects:",
       ...recent.map((t) => `- ${t.title} (${t.subjectName})`),
     );
   }
 
-  lines.push("", "## Your task");
+  lines.push('', '## Your task');
   lines.push(`Tell a story about ${subject.name} in ${WORDS[req.length]}.`);
   if (walking) {
     lines.push("They're walking, so favor street-level detail: buildings, people, things they can see.");
   }
   if (req.styleNotes?.trim()) lines.push(`Style notes from the listener: ${req.styleNotes.trim()}`);
 
-  return lines.join("\n");
+  return lines.join('\n');
 }

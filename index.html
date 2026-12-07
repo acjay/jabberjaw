@@ -39,51 +39,65 @@
       <details id="settings-panel">
         <summary>Settings</summary>
         <form id="settings" class="settings">
-          <label>Story length
+          <label
+            >Story length
             <select name="length">
               <option value="short">Short (~1 min)</option>
               <option value="medium">Medium (~2 min)</option>
               <option value="long">Long (~3 min)</option>
             </select>
           </label>
-          <label>Travel mode
+          <label
+            >Travel mode
             <select name="mode">
               <option value="auto">Automatic (from speed)</option>
               <option value="driving">Driving</option>
               <option value="walking">Walking</option>
             </select>
           </label>
-          <label>Voice engine
+          <label
+            >Voice engine
             <select name="engine">
               <option value="browser">This device's voice</option>
               <option value="server" disabled>OpenAI voice (needs OPENAI_API_KEY)</option>
             </select>
           </label>
-          <label data-engine="browser">Device voice
+          <label data-engine="browser"
+            >Device voice
             <select name="browserVoice"></select>
           </label>
-          <label data-engine="browser">Speaking rate
+          <label data-engine="browser"
+            >Speaking rate
             <input name="rate" type="range" min="0.7" max="1.4" step="0.05" />
           </label>
-          <label data-engine="server">OpenAI voice
+          <label data-engine="server"
+            >OpenAI voice
             <select name="serverVoice"></select>
           </label>
-          <label>Pause between stories (seconds)
+          <label
+            >Pause between stories (seconds)
             <input name="gap" type="number" min="0" max="120" />
           </label>
           <label class="check">
             <input name="waitForMovement" type="checkbox" />
             Wait until I've moved ~100 ft before the first story
           </label>
-          <label>Style notes for the narrator
-            <textarea name="styleNotes" rows="2" placeholder="e.g. more humor; skip the military history; my kids are listening"></textarea>
+          <label
+            >Style notes for the narrator
+            <textarea
+              name="styleNotes"
+              rows="2"
+              placeholder="e.g. more humor; skip the military history; my kids are listening"
+            ></textarea>
           </label>
-          <label>Location
+          <label
+            >Location
             <select name="source">
               <option value="gps">Real GPS</option>
             </select>
           </label>
-          <label data-sim>Simulation speed
+          <label data-sim
+            >Simulation speed
             <select name="simSpeedup">
               <option value="1">1× (real time)</option>
               <option value="4">4×</option>
@@ -100,7 +114,14 @@
           <dl id="stats"></dl>
           <p id="place" class="place"></p>
           <table id="candidates">
-            <thead><tr><th>Candidate</th><th>Dist</th><th>Score</th><th></th></tr></thead>
+            <thead>
+              <tr>
+                <th>Candidate</th>
+                <th>Dist</th>
+                <th>Score</th>
+                <th></th>
+              </tr>
+            </thead>
             <tbody></tbody>
           </table>
           <h3>Heard</h3>

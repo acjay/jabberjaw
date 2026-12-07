@@ -1,9 +1,9 @@
-import type { StoryLength, Told } from "../shared/types.ts";
-import type { Engine } from "./narrator.ts";
+import type { StoryLength, Told } from '../shared/types.ts';
+import type { Engine } from './narrator.ts';
 
 export interface Settings {
   length: StoryLength;
-  mode: "auto" | "driving" | "walking";
+  mode: 'auto' | 'driving' | 'walking';
   engine: Engine;
   browserVoice?: string;
   serverVoice: string;
@@ -19,23 +19,23 @@ export interface Settings {
 }
 
 const DEFAULTS: Settings = {
-  length: "medium",
-  mode: "auto",
-  engine: "browser",
-  serverVoice: "ash",
+  length: 'medium',
+  mode: 'auto',
+  engine: 'browser',
+  serverVoice: 'ash',
   rate: 1,
   gap: 4,
   waitForMovement: true,
-  styleNotes: "",
-  source: "gps",
+  styleNotes: '',
+  source: 'gps',
   simSpeedup: 1,
 };
 
-const KEY = { settings: "jj.settings", history: "jj.history", welcomed: "jj.welcomed" };
+const KEY = { settings: 'jj.settings', history: 'jj.history', welcomed: 'jj.welcomed' };
 
 export function loadSettings(): Settings {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY.settings) ?? "{}") };
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY.settings) ?? '{}') };
   } catch {
     return { ...DEFAULTS };
   }
@@ -48,7 +48,7 @@ export function saveSettings(s: Settings) {
 /** Stories already told, newest first. Kept across sessions so we don't repeat ourselves. */
 export function loadHistory(): Told[] {
   try {
-    return JSON.parse(localStorage.getItem(KEY.history) ?? "[]");
+    return JSON.parse(localStorage.getItem(KEY.history) ?? '[]');
   } catch {
     return [];
   }
@@ -64,6 +64,6 @@ export function clearHistory() {
 
 export function firstVisit(): boolean {
   const first = !localStorage.getItem(KEY.welcomed);
-  localStorage.setItem(KEY.welcomed, "1");
+  localStorage.setItem(KEY.welcomed, '1');
   return first;
 }

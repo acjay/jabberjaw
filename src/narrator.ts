@@ -9,7 +9,7 @@
  * queue), which sidesteps a pile of cross-browser pause/cancel bugs.
  */
 
-export type Engine = "browser" | "server";
+export type Engine = 'browser' | 'server';
 
 export interface VoiceSettings {
   engine: Engine;
@@ -28,7 +28,7 @@ const SENTENCE_END = /[.!?…]["'”’)\]]*\s+/g;
 
 export class Narrator {
   private queue: Chunk[] = [];
-  private buffer = "";
+  private buffer = '';
   private ended = false;
   private playing = false;
   private paused = false;
@@ -43,7 +43,7 @@ export class Narrator {
   /** Call from a user gesture (the Start button) so mobile browsers allow audio later. */
   unlock() {
     speechSynthesis.cancel();
-    speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(""), { volume: 0 }));
+    speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(''), { volume: 0 }));
     // A tiny silent clip, so the <audio> element is blessed for later playback too.
     this.audio.src = silentWav();
     this.audio.play().catch(() => {});
@@ -55,7 +55,7 @@ export class Narrator {
     this.fetches.abort();
     this.fetches = new AbortController();
     this.queue = [];
-    this.buffer = "";
+    this.buffer = '';
     this.ended = false;
     this.playing = false;
     this.current = undefined;
@@ -69,11 +69,11 @@ export class Narrator {
     this.buffer += text;
     // Browser speech: one sentence at a time (long utterances get cut off in some browsers).
     // Server speech: a few sentences at a time, for smoother delivery and fewer requests.
-    const minChars = this.voice.engine === "server" ? 220 : 1;
+    const minChars = this.voice.engine === 'server' ? 220 : 1;
     let cut = 0;
     for (const m of this.buffer.matchAll(SENTENCE_END)) {
       const end = m.index! + m[0].length;
-      if (end - cut >= minChars || this.voice.engine === "browser") {
+      if (end - cut >= minChars || this.voice.engine === 'browser') {
         this.enqueue(this.buffer.slice(cut, end));
         cut = end;
       }
@@ -85,7 +85,7 @@ export class Narrator {
   end() {
     this.ended = true;
     if (this.buffer.trim()) this.enqueue(this.buffer);
-    this.buffer = "";
+    this.buffer = '';
     this.maybeFinished();
   }
 
@@ -107,7 +107,7 @@ export class Narrator {
 
   pause() {
     this.paused = true;
-    if (this.voice.engine === "server") {
+    if (this.voice.engine === 'server') {
       this.audio.pause();
     } else if (this.current) {
       // Browser pause/resume is unreliable on mobile; cancel and restart the sentence instead.
@@ -121,7 +121,7 @@ export class Narrator {
 
   resume() {
     this.paused = false;
-    if (this.voice.engine === "server" && this.current) this.audio.play().catch(() => {});
+    if (this.voice.engine === 'server' && this.current) this.audio.play().catch(() => {});
     else this.playNext();
   }
 
@@ -133,23 +133,23 @@ export class Narrator {
     text = text.trim();
     if (!text) return;
     const chunk: Chunk = { text };
-    if (this.voice.engine === "server") chunk.audio = this.fetchAudio(text);
+    if (this.voice.engine === 'server') chunk.audio = this.fetchAudio(text);
     this.queue.push(chunk);
     this.playNext();
   }
 
   private async fetchAudio(text: string): Promise<string | undefined> {
     try {
-      const res = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, voice: this.voice.serverVoice }),
         signal: this.fetches.signal,
       });
       if (!res.ok) throw new Error(`TTS ${res.status}`);
       return URL.createObjectURL(await res.blob());
     } catch (e) {
-      if (!this.fetches.signal.aborted) console.warn("Server TTS failed; falling back to browser voice", e);
+      if (!this.fetches.signal.aborted) console.warn('Server TTS failed; falling back to browser voice', e);
       return undefined;
     }
   }
@@ -209,9 +209,9 @@ function silentWav(): string {
   const view = new DataView(bytes.buffer);
   const ascii = (offset: number, text: string) =>
     [...text].forEach((ch, i) => view.setUint8(offset + i, ch.charCodeAt(0)));
-  ascii(0, "RIFF");
+  ascii(0, 'RIFF');
   view.setUint32(4, 36 + samples, true);
-  ascii(8, "WAVEfmt ");
+  ascii(8, 'WAVEfmt ');
   view.setUint32(16, 16, true); // fmt chunk size
   view.setUint16(20, 1, true); // PCM
   view.setUint16(22, 1, true); // mono
@@ -219,7 +219,7 @@ function silentWav(): string {
   view.setUint32(28, 8000, true); // byte rate
   view.setUint16(32, 1, true); // block align
   view.setUint16(34, 8, true); // bits per sample
-  ascii(36, "data");
+  ascii(36, 'data');
   view.setUint32(40, samples, true);
   bytes.fill(128, 44); // 8-bit silence is the midpoint
   return `data:audio/wav;base64,${btoa(String.fromCharCode(...bytes))}`;

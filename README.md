@@ -3,7 +3,7 @@
 A podcast-style companion that tells you stories about the places you're passing, whether you're
 driving or on foot. Open it in a phone browser, press **Start**, and go.
 
-This is the proof-of-concept web app: the goal is to get the *experience* right and make it easy
+This is the proof-of-concept web app: the goal is to get the _experience_ right and make it easy
 to tweak. The original Deno/Danet backend and Kiro specs live in [`legacy/`](legacy/) for reference.
 
 ## How it works
@@ -68,13 +68,13 @@ deploy anywhere that runs Node (`npm run build && npm start`, with the same envi
 
 ## Tuning the experience
 
-| What | Where |
-| --- | --- |
-| The narrator's voice, rules and story structure | `server/prompts.ts` |
-| What gets picked: distance falloff, ahead/behind, repeat penalty, area weights | `TUNING` in `server/select.ts` |
-| Story length, pause between stories, style notes ("more humor", "kids in the car") | Settings panel in the app |
-| Claude model and effort (lower effort = faster first sentence) | `JABBERJAW_MODEL`, `JABBERJAW_EFFORT` in `.env` |
-| OpenAI voice and acting direction | `server/tts.ts` |
+| What                                                                               | Where                                           |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------- |
+| The narrator's voice, rules and story structure                                    | `server/prompts.ts`                             |
+| What gets picked: distance falloff, ahead/behind, repeat penalty, area weights     | `TUNING` in `server/select.ts`                  |
+| Story length, pause between stories, style notes ("more humor", "kids in the car") | Settings panel in the app                       |
+| Claude model and effort (lower effort = faster first sentence)                     | `JABBERJAW_MODEL`, `JABBERJAW_EFFORT` in `.env` |
+| OpenAI voice and acting direction                                                  | `server/tts.ts`                                 |
 
 Open **Under the hood** in the app to see the current position, speed, heading, the ranked
 candidates with a breakdown of each score, and a **Tell** button to force any of them.

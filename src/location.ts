@@ -1,5 +1,5 @@
-import { bearingDeg, distanceM, lerp, type LatLon } from "../shared/geo.ts";
-import type { SimRoute } from "./routes.ts";
+import { bearingDeg, distanceM, lerp, type LatLon } from '../shared/geo.ts';
+import type { SimRoute } from './routes.ts';
 
 export interface Fix extends LatLon {
   /** Direction of travel, degrees from north. */
@@ -23,7 +23,7 @@ export class GpsSource implements LocationSource {
   private heading?: number;
 
   start(onFix: (fix: Fix) => void, onError: (message: string) => void) {
-    if (!("geolocation" in navigator)) return onError("This browser has no geolocation.");
+    if (!('geolocation' in navigator)) return onError('This browser has no geolocation.');
     this.watchId = navigator.geolocation.watchPosition(
       (p) => {
         const fix: Fix = {
@@ -48,7 +48,7 @@ export class GpsSource implements LocationSource {
         else this.heading = fix.heading;
         onFix(fix);
       },
-      (e) => onError(e.code === e.PERMISSION_DENIED ? "Location permission was denied." : e.message),
+      (e) => onError(e.code === e.PERMISSION_DENIED ? 'Location permission was denied.' : e.message),
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 30_000 },
     );
   }
@@ -65,7 +65,10 @@ export class GpsSource implements LocationSource {
 export class SimSource implements LocationSource {
   private timer?: number;
 
-  constructor(private route: SimRoute, private speedup = 1) {}
+  constructor(
+    private route: SimRoute,
+    private speedup = 1,
+  ) {}
 
   start(onFix: (fix: Fix) => void) {
     const pts = this.route.points.map(([lat, lon]) => ({ lat, lon }));
