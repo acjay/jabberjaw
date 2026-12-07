@@ -9,6 +9,8 @@
  * queue), which sidesteps a pile of cross-browser pause/cancel bugs.
  */
 
+import { withExamples } from './regex.ts';
+
 export type Engine = 'browser' | 'server';
 
 export interface VoiceSettings {
@@ -24,7 +26,16 @@ interface Chunk {
   audio?: Promise<string | undefined>;
 }
 
-const SENTENCE_END = /[.!?…]["'”’)\]]*\s+/g;
+/** The end of a sentence: its punctuation, any closing quotes or brackets, and the space after. */
+const SENTENCE_END = withExamples(/[.!?…]["'”’)\]]*\s+/g, {
+  matches: {
+    'It stood. Then': '. ',
+    'Really?" she asked': '?" ',
+    '(It was rebuilt in 1932.) Later': '.) ',
+  },
+  // A decimal point isn't the end of a sentence, nor is a full stop with nothing after it yet.
+  rejects: ['3.14 miles', 'The end.', 'no punctuation here'],
+});
 
 export class Narrator {
   private queue: Chunk[] = [];
