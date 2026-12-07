@@ -1,13 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { env } from 'cloudflare:workers';
 import type { Candidate, StoryEvent, StoryRequest } from '../shared/types.ts';
 import type { Place } from './context.ts';
 import { buildStoryPrompt, SYSTEM_PROMPT } from './prompts.ts';
-
-const MODEL = process.env.JABBERJAW_MODEL ?? 'claude-opus-5-5';
-// Low effort keeps the time to the first spoken sentence short; raise it if stories feel thin.
-const EFFORT = (process.env.JABBERJAW_EFFORT ?? 'low') as 'low' | 'medium' | 'high';
-
-let client: Anthropic | undefined;
 
 /**
  * Streams a story as events: one "title", then "text" deltas.
@@ -19,14 +14,15 @@ export async function* tellStory(
   subject: Candidate,
   signal: AbortSignal,
 ): AsyncGenerator<StoryEvent> {
-  client ??= new Anthropic();
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const prompt = buildStoryPrompt(req, place, subject);
 
   const stream = client.beta.messages.stream(
     {
-      model: MODEL,
+      model: env.JABBERJAW_MODEL,
       max_tokens: 8000,
-      output_config: { effort: EFFORT },
+      // Low effort keeps the time to the first spoken sentence short; raise it if stories feel thin.
+      output_config: { effort: env.JABBERJAW_EFFORT as 'low' | 'medium' | 'high' },
       // If a safety classifier declines, the API retries on a fallback model in the same call.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',

@@ -1,5 +1,7 @@
 # Jabberjaw
 
+> 🤖 **Agent-written.** This document was written by an AI agent.
+
 A podcast-style companion that tells you stories about the places you're passing, whether you're
 driving or on foot. Open it in a phone browser, press **Start**, and go.
 
@@ -9,8 +11,8 @@ to tweak. The original Deno/Danet backend and Kiro specs live in [`legacy/`](leg
 ## How it works
 
 ```
-phone browser                                  server (Node)
-─────────────                                  ─────────────
+phone browser                                  Cloudflare Worker (server/worker.ts)
+─────────────                                  ────────────────────────────────────
 GPS (or a simulated route)
   │ every story: position, heading,
   │ speed, stories already heard ──POST /api/story──▶  1. What's around?   Nominatim (road, town, county, state)
@@ -35,14 +37,18 @@ then rest a few seconds, then do it again
 
 ## Running it
 
-Needs Node 20+.
+It's hosted on Cloudflare Workers: production at https://jabberjaw.alanjay1.workers.dev, and a
+preview build for every branch. Both are HTTPS, so they work on a phone with real GPS. Setup,
+secrets and costs are in [`docs/hosting.md`](docs/hosting.md).
+
+To run it locally (Node 22):
 
 ```bash
 npm install
 ```
 
 ```bash
-cp .env.example .env   # then add your ANTHROPIC_API_KEY (and optionally OPENAI_API_KEY)
+cp .dev.vars.example .dev.vars   # then add your ANTHROPIC_API_KEY (and optionally OPENAI_API_KEY)
 ```
 
 ```bash
@@ -54,27 +60,18 @@ Settings (or open `http://localhost:5173/?sim=pch`). Routes include Highway 1 do
 Route 66 into Flagstaff, US 1 in New Jersey, and walks through Lower Manhattan and Boston's
 Freedom Trail.
 
-### On your phone
-
-Browsers only allow GPS on HTTPS pages, so `http://<laptop-ip>:5173` won't work. The quickest fix
-is a tunnel, for example:
-
-```bash
-npx cloudflared tunnel --url http://localhost:5173
-```
-
-then open the `https://….trycloudflare.com` URL it prints on your phone. For a permanent setup,
-deploy anywhere that runs Node (`npm run build && npm start`, with the same environment variables).
+Phones only allow GPS on HTTPS pages, so for a real-world test use a preview build rather than
+`http://<laptop-ip>:5173`.
 
 ## Tuning the experience
 
-| What                                                                               | Where                                           |
-| ---------------------------------------------------------------------------------- | ----------------------------------------------- |
-| The narrator's voice, rules and story structure                                    | `server/prompts.ts`                             |
-| What gets picked: distance falloff, ahead/behind, repeat penalty, area weights     | `TUNING` in `server/select.ts`                  |
-| Story length, pause between stories, style notes ("more humor", "kids in the car") | Settings panel in the app                       |
-| Claude model and effort (lower effort = faster first sentence)                     | `JABBERJAW_MODEL`, `JABBERJAW_EFFORT` in `.env` |
-| OpenAI voice and acting direction                                                  | `server/tts.ts`                                 |
+| What                                                                               | Where                          |
+| ---------------------------------------------------------------------------------- | ------------------------------ |
+| The narrator's voice, rules and story structure                                    | `server/prompts.ts`            |
+| What gets picked: distance falloff, ahead/behind, repeat penalty, area weights     | `TUNING` in `server/select.ts` |
+| Story length, pause between stories, style notes ("more humor", "kids in the car") | Settings panel in the app      |
+| Claude model and effort (lower effort = faster first sentence)                     | `vars` in `wrangler.jsonc`     |
+| OpenAI voice and acting direction                                                  | `server/tts.ts`                |
 
 Open **Under the hood** in the app to see the current position, speed, heading, the ranked
 candidates with a breakdown of each score, and a **Tell** button to force any of them.
@@ -89,7 +86,7 @@ npm test        # scoring and parsing tests
 npm run check   # typecheck
 ```
 
-Layout: `server/` is the Node server (context gathering, scoring, prompts, Claude, TTS), `src/`
+Layout: `server/` is the Cloudflare Worker (context gathering, scoring, prompts, Claude, TTS), `src/`
 is the browser app (narration loop, speech, GPS/simulator, settings), and `shared/` holds types
 and geo math used by both.
 

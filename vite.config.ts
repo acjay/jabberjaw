@@ -1,5 +1,8 @@
-import { defineConfig } from 'vitest/config';
+import { cloudflare } from '@cloudflare/vite-plugin';
+import { defineConfig } from 'vite';
 
+// The Cloudflare plugin runs the Worker (server/worker.ts) inside Vite's dev server, in
+// Cloudflare's own runtime, and builds it alongside the app.
 export default defineConfig({
-  test: { include: ['server/**/*.test.ts', 'shared/**/*.test.ts', 'src/**/*.test.ts'] },
+  plugins: [cloudflare()],
 });

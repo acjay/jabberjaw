@@ -5,26 +5,26 @@
   "type": "module",
   "description": "Location-aware, podcast-style narration about the places you pass.",
   "scripts": {
-    "dev": "tsx watch --clear-screen=false --ignore 'src/**' server/index.ts",
+    "dev": "vite",
     "build": "vite build",
-    "start": "NODE_ENV=production tsx server/index.ts",
-    "check": "tsc --noEmit",
+    "check": "tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
-  },
-  "engines": {
-    "node": ">=20"
+    "format:check": "prettier --check .",
+    "preview": "vite preview",
+    "types": "wrangler types"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.1",
     "@types/node": "^26.6.11",
     "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.1"
   }
 }

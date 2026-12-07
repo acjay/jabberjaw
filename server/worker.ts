@@ -1,0 +1,74 @@
+/**
+ * The Cloudflare Worker. Static files are served by Cloudflare before this runs; only /api/*
+ * reaches it (see `run_worker_first` in wrangler.jsonc).
+ */
+import type { StoryEvent, StoryRequest } from '../shared/types.ts';
+import { enrich, gatherSurroundings } from './context.ts';
+import { scoreCandidates, TUNING } from './select.ts';
+import { tellStory } from './story.ts';
+import { synthesize, TTS_VOICES, ttsAvailable } from './tts.ts';
+
+export default {
+  async fetch(request) {
+    const { pathname } = new URL(request.url);
+
+    if (request.method === 'POST' && pathname === '/api/story') return handleStory(await request.json());
+    if (request.method === 'POST' && pathname === '/api/tts') return handleTts(await request.json());
+    if (pathname === '/api/config') return Response.json({ tts: ttsAvailable(), voices: TTS_VOICES });
+
+    return new Response('Not found', { status: 404 });
+  },
+} satisfies ExportedHandler<Env>;
+
+/** Pick a subject near the traveler and stream a story about it as newline-delimited JSON. */
+function handleStory(body: StoryRequest): Response {
+  // Aborted when the listener skips or stops, which cancels the response stream.
+  const abort = new AbortController();
+  const encoder = new TextEncoder();
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: StoryEvent) => controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
+
+      try {
+        const { place, candidates } = await gatherSurroundings(body.position, TUNING.searchRadiusM[body.mode]);
+        const scored = scoreCandidates(candidates, body);
+        send({ type: 'context', placeLine: place.line, candidates: scored.slice(0, 15) });
+
+        const chosen = scored.find((c) => c.id === body.subjectId) ?? scored[0];
+        if (!chosen) throw new Error('Nothing nearby to talk about yet.');
+        const subject = { ...chosen, ...(await enrich(chosen)) };
+        send({ type: 'subject', subject: { ...subject, extract: undefined } });
+
+        for await (const event of tellStory(body, place, subject, abort.signal)) send(event);
+      } catch (e) {
+        if (!abort.signal.aborted) {
+          console.error('[story]', e);
+          send({ type: 'error', message: e instanceof Error ? e.message : String(e) });
+        }
+      }
+
+      if (!abort.signal.aborted) controller.close();
+    },
+    cancel() {
+      abort.abort();
+    },
+  });
+
+  return new Response(stream, {
+    headers: { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' },
+  });
+}
+
+/** Text → mp3, via OpenAI. */
+async function handleTts({ text, voice }: { text: string; voice: string }): Promise<Response> {
+  if (!ttsAvailable()) return new Response('TTS not configured', { status: 404 });
+
+  const upstream = await synthesize(text, voice);
+  if (!upstream.ok || !upstream.body) {
+    console.error('[tts]', upstream.status, await upstream.text());
+    return new Response('TTS failed', { status: 502 });
+  }
+
+  return new Response(upstream.body, { headers: { 'Content-Type': 'audio/mpeg' } });
+}
