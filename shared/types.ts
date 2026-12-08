@@ -1,5 +1,8 @@
 import type { LatLon } from './geo.ts';
 
+export type TravelMode = 'driving' | 'walking';
+export type StoryLength = 'short' | 'medium' | 'long';
+
 /** Something the narrator could talk about. */
 export interface Candidate {
   /** Stable id used to track what's been told, e.g. "wiki:12345" or "place:town:Metuchen". */
@@ -19,4 +22,33 @@ export interface Candidate {
   url?: string;
   /** Likely Wikipedia titles for area subjects, tried in order when fetching background. */
   wikiTitles?: string[];
+}
+
+export interface ScoredCandidate extends Candidate {
+  score: number;
+  /** Human-readable breakdown of the score, for the debug panel. */
+  why: string;
+}
+
+export interface Told {
+  subjectId: string;
+  subjectName: string;
+  title: string;
+  at: number;
+}
+
+export interface StoryRequest {
+  position: LatLon;
+  /** Direction of travel, if known. */
+  heading?: number;
+  /** Meters per second, if known. */
+  speed?: number;
+  mode: TravelMode;
+  length: StoryLength;
+  /** Free-form direction for the narrator ("more humor", "for kids", ...). */
+  styleNotes?: string;
+  /** Recently told stories, newest first. */
+  told: Told[];
+  /** Force a particular subject (from the debug panel). */
+  subjectId?: string;
 }
