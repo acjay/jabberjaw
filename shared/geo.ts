@@ -1,3 +1,7 @@
+/**
+ * Geometry at the scale of a trip: distances, bearings and directions in words. Shared by the app
+ * and the Worker.
+ */
 export interface LatLon {
   lat: number;
   lon: number;
@@ -35,6 +39,7 @@ export function lerp(a: LatLon, b: LatLon, t: number): LatLon {
   return { lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t };
 }
 
+/** A bearing as one of eight compass words, e.g. 100° is "east", for telling where something lies. */
 export function compassWord(bearing: number): string {
   const words = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
   return words[Math.round(bearing / 45) % 8];

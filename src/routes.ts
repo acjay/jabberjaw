@@ -10,6 +10,7 @@ export interface SimRoute {
   points: [lat: number, lon: number][];
 }
 
+/** The routes `?sim=<id>` can travel. */
 export const ROUTES: SimRoute[] = [
   {
     id: 'pch',

@@ -1,3 +1,8 @@
+/**
+ * The app: the controls, the narration loop, and the debug panel. Start begins a trip with GPS, a
+ * simulated route or a spot you choose; from then on, `runLoop` asks /api/story for a story, speaks it, rests, and
+ * asks again, until Stop.
+ */
 import { distanceM } from '../shared/geo.ts';
 import type { ScoredCandidate, Spot, StoryEvent, StoryRequest, TravelMode } from '../shared/types.ts';
 import { type Fix, GpsSource, type LocationSource, SimSource, SpotSource } from './location.ts';
@@ -120,6 +125,7 @@ async function whileNotPaused(signal: AbortSignal) {
 // ---------------------------------------------------------------------------------------------
 // The narration loop: wait for movement → pick and tell a story → rest → repeat.
 
+/** Start a trip: from the Start button, so it can unlock audio. */
 async function start() {
   narrator.voice = voiceSettings();
   narrator.unlock(); // must happen inside the click
@@ -183,6 +189,7 @@ function hasMoved() {
 
 let wakeUp: () => void = () => {};
 
+/** Tell stories one after another, until Stop or a newer Start. */
 async function runLoop(mySession: number) {
   const live = () => phase !== 'off' && mySession === session;
   if (!hasMoved()) await new Promise<void>((resolve) => (wakeUp = resolve));
