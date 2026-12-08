@@ -26,6 +26,7 @@ The shared workflow (below) refers to these.
   - Open it with `?sim=<route id>` (routes are in `src/routes.ts`) to travel a simulated route instead of using GPS.
   - Headless Chromium has no voices, so a story never finishes speaking. Stub `speechSynthesis` with an init script whose `speak()` calls `onend` after a short delay.
 - **Story quality can only be judged with real calls.** Say in the pull request when a change to prompts or scoring wasn't tried against Claude and the live data sources.
+- **`/api/inspect` tries the server's steps by hand** (`server/inspect.ts`): each endpoint takes its inputs in the URL and answers with JSON. When a step gains inputs or a new step is added, add them there too, so it stays testable from a browser.
 
 ## Shared workflow
 
