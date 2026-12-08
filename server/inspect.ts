@@ -15,6 +15,10 @@ const MAX_RADIUS_M = 10_000;
 /** Meters per second assumed when none is given, so a heading counts as moving. */
 const TYPICAL_SPEED: Record<TravelMode, number> = { driving: 25, walking: 1.4 };
 
+/**
+ * The entry point, for any path under /api/inspect. Bad inputs answer 400 with what was wrong;
+ * an unknown path answers 404.
+ */
 export async function handleInspect(url: URL): Promise<Response> {
   try {
     switch (url.pathname) {
@@ -180,6 +184,7 @@ export function parseAt(params: URLSearchParams): LatLon {
   return { lat, lon };
 }
 
+/** How the traveler is getting around, `driving` (the default) or `walking`. */
 export function parseMode(mode: string | null): TravelMode {
   if (mode == null || mode === '' || mode === 'driving') return 'driving';
   if (mode === 'walking') return 'walking';
