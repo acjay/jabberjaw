@@ -2,13 +2,13 @@
  * Simulated trips for testing at a desk. Waypoints are approximate; the context sources don't
  * need you exactly on the road, just in the right neighborhood.
  */
-export interface SimRoute {
+export type SimRoute = {
   id: string;
   name: string;
   /** Meters per second. */
   speed: number;
   points: [lat: number, lon: number][];
-}
+};
 
 /** The routes `?sim=<id>` can travel. */
 export const ROUTES: SimRoute[] = [
