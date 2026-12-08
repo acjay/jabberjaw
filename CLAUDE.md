@@ -28,6 +28,11 @@ The shared workflow (below) refers to these.
 - **Story quality can only be judged with real calls.** Say in the pull request when a change to prompts or scoring wasn't tried against Claude and the live data sources.
 - **`/api/inspect` tries the server's steps by hand** (`server/inspect.ts`): each endpoint takes its inputs in the URL and answers with JSON. When a step gains inputs or a new step is added, add them there too, so it stays testable from a browser.
 
+## Code style
+
+- **Document each module's main entry points:** what they do, what they take, and how they fail.
+- **Prefer `type` to `interface`**, e.g. `type Fix = LatLon & { … }` rather than `interface Fix extends LatLon`.
+
 ## Shared workflow
 
 This project follows the workflow shared across projects, from [acjay/devops](https://github.com/acjay/devops), copied into `.claude/` by its sync script:
