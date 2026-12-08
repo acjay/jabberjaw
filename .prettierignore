@@ -2,3 +2,6 @@ package-lock.json
 dist/
 legacy/
 worker-configuration.d.ts
+# Copies from acjay/devops, formatted there: a sync would overwrite any change made here.
+.claude/devops/
+.claude/skills/
