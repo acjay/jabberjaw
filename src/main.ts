@@ -1,7 +1,7 @@
 /**
  * The app: the controls, the narration loop, and the debug panel. Start begins a trip with GPS, a
- * simulated route or a spot you choose; from then on, `runLoop` asks /api/story for a story, speaks it, rests, and
- * asks again, until Stop.
+ * simulated route or a spot you choose; from then on, `runLoop` asks /api/story for a story,
+ * speaks it, rests, and asks again, until Stop.
  */
 import { distanceM } from '../shared/geo.ts';
 import type { ScoredCandidate, Spot, StoryEvent, StoryRequest, TravelMode } from '../shared/types.ts';
