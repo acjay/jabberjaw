@@ -1,7 +1,7 @@
 import type { LatLon } from './geo.ts';
 
 /** Something the narrator could talk about. */
-export interface Candidate {
+export type Candidate = {
   /** Stable id used to track what's been told, e.g. "wiki:12345" or "place:town:Metuchen". */
   id: string;
   name: string;
@@ -19,4 +19,4 @@ export interface Candidate {
   url?: string;
   /** Likely Wikipedia titles for area subjects, tried in order when fetching background. */
   wikiTitles?: string[];
-}
+};
