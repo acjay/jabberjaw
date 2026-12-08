@@ -1,0 +1,237 @@
+/**
+ * Turns streamed story text into speech, chunk by chunk, so talking starts at the first sentence.
+ *
+ * Two engines:
+ *  - "browser": the Web Speech API. Free, offline, voice quality depends on the device.
+ *  - "server": OpenAI speech via /api/tts. Consistent and natural; costs a little per story.
+ *
+ * Both are driven through one queue we control ourselves (rather than the browser's own speech
+ * queue), which sidesteps a pile of cross-browser pause/cancel bugs.
+ */
+
+import { withExamples } from './regex.ts';
+
+export type Engine = 'browser' | 'server';
+
+export interface VoiceSettings {
+  engine: Engine;
+  browserVoice?: string;
+  rate: number;
+  serverVoice: string;
+}
+
+interface Chunk {
+  text: string;
+  /** Server engine: the audio, fetched ahead of time. */
+  audio?: Promise<string | undefined>;
+}
+
+/** The end of a sentence: its punctuation, any closing quotes or brackets, and the space after. */
+const SENTENCE_END = withExamples(/[.!?…]["'”’)\]]*\s+/g, {
+  matches: {
+    'It stood. Then': '. ',
+    'Really?" she asked': '?" ',
+    '(It was rebuilt in 1932.) Later': '.) ',
+  },
+  // A decimal point isn't the end of a sentence, nor is a full stop with nothing after it yet.
+  rejects: ['3.14 miles', 'The end.', 'no punctuation here'],
+});
+
+export class Narrator {
+  private queue: Chunk[] = [];
+  private buffer = '';
+  private ended = false;
+  private playing = false;
+  private paused = false;
+  private current?: Chunk;
+  private generation = 0;
+  private finishWaiters: (() => void)[] = [];
+  private audio = new Audio();
+  private fetches = new AbortController();
+
+  constructor(public voice: VoiceSettings) {}
+
+  /** Call from a user gesture (the Start button) so mobile browsers allow audio later. */
+  unlock() {
+    speechSynthesis.cancel();
+    speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(''), { volume: 0 }));
+    // A tiny silent clip, so the <audio> element is blessed for later playback too.
+    this.audio.src = silentWav();
+    this.audio.play().catch(() => {});
+  }
+
+  /** Throw away whatever is queued or playing and get ready for a new story. */
+  reset() {
+    this.generation++;
+    this.fetches.abort();
+    this.fetches = new AbortController();
+    this.queue = [];
+    this.buffer = '';
+    this.ended = false;
+    this.playing = false;
+    this.current = undefined;
+    speechSynthesis.cancel();
+    this.audio.pause();
+    this.resolveFinished();
+  }
+
+  /** Feed more story text as it streams in. */
+  push(text: string) {
+    this.buffer += text;
+    // Browser speech: one sentence at a time (long utterances get cut off in some browsers).
+    // Server speech: a few sentences at a time, for smoother delivery and fewer requests.
+    const minChars = this.voice.engine === 'server' ? 220 : 1;
+    let cut = 0;
+    for (const m of this.buffer.matchAll(SENTENCE_END)) {
+      const end = m.index! + m[0].length;
+      if (end - cut >= minChars || this.voice.engine === 'browser') {
+        this.enqueue(this.buffer.slice(cut, end));
+        cut = end;
+      }
+    }
+    this.buffer = this.buffer.slice(cut);
+  }
+
+  /** No more text is coming for this story. */
+  end() {
+    this.ended = true;
+    if (this.buffer.trim()) this.enqueue(this.buffer);
+    this.buffer = '';
+    this.maybeFinished();
+  }
+
+  /** Speak something complete, e.g. the welcome message. */
+  say(text: string): Promise<void> {
+    this.reset();
+    this.push(text);
+    this.end();
+    return this.finished();
+  }
+
+  /** Resolves when everything pushed so far has been spoken (or reset() is called). */
+  finished(): Promise<void> {
+    return new Promise((resolve) => {
+      this.finishWaiters.push(resolve);
+      this.maybeFinished();
+    });
+  }
+
+  pause() {
+    this.paused = true;
+    if (this.voice.engine === 'server') {
+      this.audio.pause();
+    } else if (this.current) {
+      // Browser pause/resume is unreliable on mobile; cancel and restart the sentence instead.
+      this.queue.unshift(this.current);
+      this.current = undefined;
+      this.generation++;
+      this.playing = false;
+      speechSynthesis.cancel();
+    }
+  }
+
+  resume() {
+    this.paused = false;
+    if (this.voice.engine === 'server' && this.current) this.audio.play().catch(() => {});
+    else this.playNext();
+  }
+
+  get isSpeaking() {
+    return this.playing;
+  }
+
+  private enqueue(text: string) {
+    text = text.trim();
+    if (!text) return;
+    const chunk: Chunk = { text };
+    if (this.voice.engine === 'server') chunk.audio = this.fetchAudio(text);
+    this.queue.push(chunk);
+    this.playNext();
+  }
+
+  private async fetchAudio(text: string): Promise<string | undefined> {
+    try {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, voice: this.voice.serverVoice }),
+        signal: this.fetches.signal,
+      });
+      if (!res.ok) throw new Error(`TTS ${res.status}`);
+      return URL.createObjectURL(await res.blob());
+    } catch (e) {
+      if (!this.fetches.signal.aborted) console.warn('Server TTS failed; falling back to browser voice', e);
+      return undefined;
+    }
+  }
+
+  private async playNext() {
+    if (this.playing || this.paused) return;
+    const chunk = this.queue.shift();
+    if (!chunk) return this.maybeFinished();
+    this.playing = true;
+    this.current = chunk;
+    const gen = this.generation;
+    const url = chunk.audio ? await chunk.audio : undefined;
+    if (gen !== this.generation) return;
+
+    const done = () => {
+      if (gen !== this.generation) return;
+      if (url) URL.revokeObjectURL(url);
+      this.playing = false;
+      this.current = undefined;
+      this.playNext();
+    };
+
+    if (url) {
+      this.audio.src = url;
+      this.audio.onended = done;
+      this.audio.onerror = done;
+      if (!this.paused) this.audio.play().catch(done);
+    } else {
+      const u = new SpeechSynthesisUtterance(chunk.text);
+      u.rate = this.voice.rate;
+      const voice = speechSynthesis.getVoices().find((v) => v.voiceURI === this.voice.browserVoice);
+      if (voice) {
+        u.voice = voice;
+        u.lang = voice.lang;
+      }
+      u.onend = done;
+      u.onerror = done;
+      speechSynthesis.speak(u);
+    }
+  }
+
+  private maybeFinished() {
+    if (this.ended && !this.playing && this.queue.length === 0) this.resolveFinished();
+  }
+
+  private resolveFinished() {
+    const waiters = this.finishWaiters;
+    this.finishWaiters = [];
+    waiters.forEach((w) => w());
+  }
+}
+
+/** A tenth of a second of silence as a WAV data URI. */
+function silentWav(): string {
+  const samples = 800; // 0.1 s at 8 kHz, 8-bit mono
+  const bytes = new Uint8Array(44 + samples);
+  const view = new DataView(bytes.buffer);
+  const ascii = (offset: number, text: string) =>
+    [...text].forEach((ch, i) => view.setUint8(offset + i, ch.charCodeAt(0)));
+  ascii(0, 'RIFF');
+  view.setUint32(4, 36 + samples, true);
+  ascii(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); // fmt chunk size
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, 8000, true); // sample rate
+  view.setUint32(28, 8000, true); // byte rate
+  view.setUint16(32, 1, true); // block align
+  view.setUint16(34, 8, true); // bits per sample
+  ascii(36, 'data');
+  view.setUint32(40, samples, true);
+  bytes.fill(128, 44); // 8-bit silence is the midpoint
+  return `data:audio/wav;base64,${btoa(String.fromCharCode(...bytes))}`;
+}

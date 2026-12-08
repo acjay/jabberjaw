@@ -2,3 +2,6 @@
 
 # Required: Claude writes the stories.
 ANTHROPIC_API_KEY=
+
+# Optional: enables the "OpenAI voice" option (much nicer than most browser voices).
+OPENAI_API_KEY=
