@@ -34,6 +34,10 @@ edit it to try another place, or keep it as a link:
 - `/api/inspect/surroundings?at=36.3715,-121.9018&radius=2000`: what's around a point, the road,
   town, county and state, and the Wikipedia articles nearby, as the candidates the narrator could
   talk about. Each candidate links to its background.
+- `/api/inspect/scores?at=36.3715,-121.9018&mode=driving&heading=180`: how those candidates score
+  for a traveler, best first, with each score's breakdown. Add `speed` (meters a second), `told`
+  (candidate ids already heard), or `jitter=on` for the app's randomness. Handy while changing
+  `TUNING` in `server/select.ts`.
 - `/api/inspect/background?title=Bixby Creek Bridge`: the Wikipedia intro a story would be
   grounded in.
 
