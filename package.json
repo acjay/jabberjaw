@@ -1,0 +1,26 @@
+{
+  "name": "jabberjaw",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Location-aware, podcast-style narration about the places you pass.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.node.json",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "preview": "vite preview",
+    "types": "wrangler types"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.1",
+    "@types/node": "^26.6.11",
+    "prettier": "^3.10.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.1"
+  }
+}

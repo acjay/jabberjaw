@@ -1,0 +1,27 @@
+# Notes for AI agents
+
+> 🤖 **Agent-written.** This document was written by an AI agent.
+
+Jabberjaw tells podcast-style stories about the places you're passing, by car or on foot. See the
+README for how it works. `legacy/` is the original implementation, kept for reference only: don't
+change or build it.
+
+## Project settings
+
+The shared workflow (below) refers to these.
+
+- **Preview URL:** `https://<branch>-jabberjaw.alanjay1.workers.dev`
+- **Screenshots repository:** `acjay/jabberjaw-screenshots`
+- **Default branch:** `main`
+- **Build:** `npm run build`, or `npx vite build --outDir <dir>`. **Serve a build:** `npx vite preview --outDir <dir> --port <port>`. Both run the Worker too, in Cloudflare's runtime.
+- **Format:** `npm run format`. **Type-check:** `npm run check`. **Test:** `npm test`
+
+## Working on Jabberjaw
+
+- **It's a Cloudflare Worker plus a single-page app.** `server/worker.ts` handles `/api/*`, and everything else is the app in `src/`. After changing `wrangler.jsonc`, run `npm run types`.
+
+## Shared workflow
+
+This project follows the workflow shared across projects, from [acjay/devops](https://github.com/acjay/devops), copied into `.claude/` by its sync script:
+
+@.claude/devops/WORKFLOW.md

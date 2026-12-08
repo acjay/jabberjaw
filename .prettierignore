@@ -1,0 +1,4 @@
+package-lock.json
+dist/
+legacy/
+worker-configuration.d.ts

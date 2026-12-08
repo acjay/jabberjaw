@@ -1,0 +1,9 @@
+// The browser app and the Worker have different globals, so each has its own config.
+{
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.worker.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}
