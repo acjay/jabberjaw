@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAt, parseMode, parseNumber, parseRadius } from './inspect.ts';
+import { parseAt, parseLength, parseMode, parseNumber, parseRadius } from './inspect.ts';
 
 describe('parseAt', () => {
   it('reads coordinates as maps copy them', () => {
@@ -50,5 +50,16 @@ describe('parseNumber', () => {
 
   it("rejects what isn't a number", () => {
     expect(() => parseNumber(new URLSearchParams({ speed: 'fast' }), 'speed')).toThrow(/isn't a number/);
+  });
+});
+
+describe('parseLength', () => {
+  it('defaults to medium, and takes the three lengths', () => {
+    expect(parseLength(null)).toBe('medium');
+    expect(parseLength('long')).toBe('long');
+  });
+
+  it('rejects anything else', () => {
+    expect(() => parseLength('epic')).toThrow(/short, medium or long/);
   });
 });

@@ -38,6 +38,10 @@ edit it to try another place, or keep it as a link:
   for a traveler, best first, with each score's breakdown. Add `speed` (meters a second), `told`
   (candidate ids already heard), or `jitter=on` for the app's randomness. Handy while changing
   `TUNING` in `server/select.ts`.
+- `/api/inspect/prompt?at=36.3715,-121.9018&heading=180&length=short`: exactly what Claude would
+  be asked for a story about the top pick, or the candidate given as `id`, as plain text, without
+  asking it. Takes the same inputs as `scores`, plus `length` and `style`. Handy while changing
+  `server/prompts.ts`.
 - `/api/inspect/background?title=Bixby Creek Bridge`: the Wikipedia intro a story would be
   grounded in.
 
