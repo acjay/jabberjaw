@@ -37,6 +37,10 @@ const SENTENCE_END = withExamples(/[.!?…]["'”’)\]]*\s+/g, {
   rejects: ['3.14 miles', 'The end.', 'no punctuation here'],
 });
 
+/**
+ * The entry point. A story is told by `reset()`, then `push()` as text streams in, then `end()`;
+ * `finished()` resolves once it has all been spoken. `pause()` and `resume()` work in between.
+ */
 export class Narrator {
   private queue: Chunk[] = [];
   private buffer = '';
