@@ -1,15 +1,23 @@
+/**
+ * Where the traveler is: real GPS, or a simulated trip. Both are LocationSources, so the rest of
+ * the app doesn't know which one it has.
+ */
 import { bearingDeg, distanceM, lerp, type LatLon } from '../shared/geo.ts';
 import type { SimRoute } from './routes.ts';
 
+/** One position report. */
 export interface Fix extends LatLon {
   /** Direction of travel, degrees from north. */
   heading?: number;
   /** Meters per second. */
   speed?: number;
+  /** Meters, as the device reports it. */
   accuracy?: number;
+  /** Milliseconds since the epoch. */
   time: number;
 }
 
+/** The entry point: `start()` reports each new fix, and any error, until `stop()`. */
 export interface LocationSource {
   start(onFix: (fix: Fix) => void, onError: (message: string) => void): void;
   stop(): void;
