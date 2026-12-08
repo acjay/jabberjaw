@@ -5,12 +5,14 @@ import { angleDiff, compassWord } from '../shared/geo.ts';
 import type { Candidate, StoryLength, StoryRequest } from '../shared/types.ts';
 import type { Place } from './context.ts';
 
+/** How long each story length runs, as the model is told it. */
 export const WORDS: Record<StoryLength, string> = {
   short: 'about 130 words (under a minute)',
   medium: 'about 280 words (around two minutes)',
   long: 'about 430 words (around three minutes)',
 };
 
+/** Who the narrator is and how it tells stories: the same for every story. */
 export const SYSTEM_PROMPT = `You are Jabberjaw, the voice of an audio companion that tells people about the places they're passing through, like a well-read friend in the passenger seat or walking alongside them.
 
 Every story you tell will be read aloud by a text-to-speech voice, so write for the ear:
@@ -43,6 +45,11 @@ function distancePhrase(m: number, walking: boolean): string {
   return `${miles < 2 ? miles.toFixed(1) : Math.round(miles)} miles`;
 }
 
+/**
+ * The entry point: the message asking for one story. It says where the listener is and how
+ * they're moving, what the subject is and the background on it, what this trip has already
+ * covered, and how long and in what style to tell it.
+ */
 export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candidate): string {
   const walking = req.mode === 'walking';
   const lines: string[] = [];

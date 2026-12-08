@@ -5,6 +5,7 @@
 import { angleDiff } from '../shared/geo.ts';
 import type { Candidate, ScoredCandidate, StoryRequest, TravelMode } from '../shared/types.ts';
 
+/** Every knob that decides what gets told. Change these to change the experience. */
 export const TUNING = {
   /** How far to look for Wikipedia articles. */
   searchRadiusM: { driving: 8000, walking: 600 },
@@ -34,6 +35,12 @@ export function articleSignificance(bytes = 1000): number {
   return Math.max(0.5, Math.log10(bytes / 1000) + 1);
 }
 
+/**
+ * The entry point: rank every candidate for the next story, best first. Each gets a `score` and a
+ * `why` that shows how it was reached: an article's size, distance and direction, or an area's
+ * weight; a penalty for each time it was told; and jitter. `random` is there so tests and
+ * /api/inspect can turn the jitter off.
+ */
 export function scoreCandidates(
   candidates: Candidate[],
   req: Pick<StoryRequest, 'heading' | 'speed' | 'mode' | 'told'>,

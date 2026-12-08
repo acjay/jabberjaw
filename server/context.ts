@@ -12,6 +12,7 @@ import type { Candidate } from '../shared/types.ts';
 const USER_AGENT = 'Jabberjaw/0.1 (location-aware narration prototype)';
 const WIKI_API = 'https://en.wikipedia.org/w/api.php';
 
+/** Where the traveler is, from reverse geocoding: the road they're on and the areas around it. */
 export interface Place {
   /** e.g. "Lincoln Highway, Metuchen, Middlesex County, New Jersey" */
   line: string;
@@ -23,11 +24,20 @@ export interface Place {
   country?: string;
 }
 
+/** Everything a story could be about, at one point. */
 export interface Surroundings {
   place: Place;
   candidates: Candidate[];
 }
 
+/**
+ * The entry point: what's around a point, as the place and every candidate subject (the road,
+ * the town, the county, nearby Wikipedia articles), not yet scored.
+ *
+ * Asks Nominatim and Wikipedia at once. Neither failing is fatal: without a geocode the place is
+ * just the coordinates, and without Wikipedia there are only the place's own candidates.
+ * `radiusM` limits the Wikipedia search, up to its 10 km maximum.
+ */
 export async function gatherSurroundings(pos: LatLon, radiusM: number): Promise<Surroundings> {
   const [place, articles] = await Promise.all([
     reverseGeocode(pos).catch((e) => {
@@ -112,6 +122,7 @@ async function reverseGeocode(pos: LatLon): Promise<Place> {
   return place;
 }
 
+/** Read a Nominatim `reverse` response (jsonv2, with address, extra tags and name details) into a Place. */
 export function parseNominatim(data: any): Place {
   const a = data.address ?? {};
   const town = a.city ?? a.town ?? a.village ?? a.hamlet ?? a.municipality;
@@ -185,6 +196,11 @@ async function nearbyArticles(pos: LatLon, radiusM: number): Promise<Candidate[]
   }));
 }
 
+/**
+ * Read a Wikipedia geosearch response into candidates, skipping disambiguation pages and articles
+ * without coordinates.
+ * Distance and bearing are filled in later, against the traveler's exact position.
+ */
 export function parseGeosearch(data: any): Candidate[] {
   const pages: any[] = data?.query?.pages ?? [];
   return pages
