@@ -2,10 +2,10 @@
  * Geometry at the scale of a trip: distances, bearings and directions in words. Shared by the app
  * and the Worker.
  */
-export interface LatLon {
+export type LatLon = {
   lat: number;
   lon: number;
-}
+};
 
 const EARTH_RADIUS_M = 6_371_000;
 const rad = (deg: number) => (deg * Math.PI) / 180;

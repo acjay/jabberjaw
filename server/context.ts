@@ -13,7 +13,7 @@ const USER_AGENT = 'Jabberjaw/0.1 (location-aware narration prototype)';
 const WIKI_API = 'https://en.wikipedia.org/w/api.php';
 
 /** Where the traveler is, from reverse geocoding: the road they're on and the areas around it. */
-export interface Place {
+export type Place = {
   /** e.g. "Lincoln Highway, Metuchen, Middlesex County, New Jersey" */
   line: string;
   road?: { name: string; ref?: string; major: boolean; wikipedia?: string };
@@ -22,13 +22,13 @@ export interface Place {
   county?: string;
   state?: string;
   country?: string;
-}
+};
 
 /** Everything a story could be about, at one point. */
-export interface Surroundings {
+export type Surroundings = {
   place: Place;
   candidates: Candidate[];
-}
+};
 
 /**
  * The entry point: what's around a point, as the place and every candidate subject (the road,
