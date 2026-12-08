@@ -11,6 +11,10 @@ const DEFAULT_RADIUS_M = 2000;
 /** Wikipedia's geosearch goes no farther. */
 const MAX_RADIUS_M = 10_000;
 
+/**
+ * The entry point, for any path under /api/inspect. Bad inputs answer 400 with what was wrong;
+ * an unknown path answers 404.
+ */
 export async function handleInspect(url: URL): Promise<Response> {
   try {
     switch (url.pathname) {
