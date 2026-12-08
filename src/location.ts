@@ -6,7 +6,7 @@ import { bearingDeg, distanceM, lerp, type LatLon } from '../shared/geo.ts';
 import type { SimRoute } from './routes.ts';
 
 /** One position report. */
-export interface Fix extends LatLon {
+export type Fix = LatLon & {
   /** Direction of travel, degrees from north. */
   heading?: number;
   /** Meters per second. */
@@ -15,13 +15,13 @@ export interface Fix extends LatLon {
   accuracy?: number;
   /** Milliseconds since the epoch. */
   time: number;
-}
+};
 
 /** The entry point: `start()` reports each new fix, and any error, until `stop()`. */
-export interface LocationSource {
+export type LocationSource = {
   start(onFix: (fix: Fix) => void, onError: (message: string) => void): void;
   stop(): void;
-}
+};
 
 /** Real GPS via the browser. Fills in heading/speed from successive fixes when the device doesn't. */
 export class GpsSource implements LocationSource {

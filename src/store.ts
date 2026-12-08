@@ -3,7 +3,7 @@ import type { StoryLength, Told } from '../shared/types.ts';
 import type { Engine } from './narrator.ts';
 
 /** Everything in the settings panel. */
-export interface Settings {
+export type Settings = {
   length: StoryLength;
   mode: 'auto' | 'driving' | 'walking';
   engine: Engine;
@@ -22,7 +22,7 @@ export interface Settings {
   spot: string;
   /** For the "spot" source: degrees from north the traveler is facing, or '' for no direction. */
   spotHeading: string;
-}
+};
 
 const DEFAULTS: Settings = {
   length: 'medium',
