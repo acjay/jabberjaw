@@ -1,0 +1,7 @@
+// The Worker (server/), with Cloudflare's runtime types from `npm run types`.
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2022"], "types": [] },
+  "include": ["worker-configuration.d.ts", "server", "shared"],
+  "exclude": ["**/*.test.ts"]
+}

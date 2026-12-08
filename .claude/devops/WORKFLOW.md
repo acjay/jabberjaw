@@ -1,0 +1,89 @@
+# Shared workflow
+
+> 🤖 **Agent-written.** This document was written by an AI agent.
+
+How work is done in every project that imports this file (see [acjay/devops](https://github.com/acjay/devops)). The project's own `CLAUDE.md` adds what's particular to it, under **Project settings**: its preview URL, screenshots repository, build and serve commands, and formatter. Where the two disagree, the project's file wins.
+
+## Mark agent-written documents
+
+Any document an agent writes, in the repository or in Notion, starts with a small header saying so, right below its title:
+
+- Markdown in the repo: `> 🤖 **Agent-written.** This document was written by an AI agent.`
+- Notion pages: a gray line at the top of the page, `🤖 Agent-written: this page was written by an AI agent.`
+
+Keep the header when editing such a document. Don't add it to documents a person wrote.
+
+## Pull requests
+
+- **One improvement per pull request.** A pass over the codebase becomes several small pull requests, each one reviewable on its own, not one big one.
+- **Branch from the latest default branch.** Fetch first; never commit to the default branch itself.
+- **Stack work that builds on an unmerged pull request:** target the earlier pull request's branch, not the default branch, so its diff shows only the new work. Keep it up to date by merging the base branch into it, never by rebasing or force-pushing. Once the base merges, retarget the stacked pull request to the default branch.
+- **Start the description with its preview build's URL:** `**Preview:** <url>`, from the project's preview URL pattern. Branch names in it are lowercased, with characters other than letters and digits turned into `-`. The host's bot may comment with the link, but sometimes doesn't.
+- **Say what was verified, and how,** under a `## Verification` heading: the commands run, what was compared, and what each check found. Say plainly what wasn't verified, e.g. a browser that couldn't be tested here.
+- **Keep the description current.** When a later commit changes what the pull request does, update the description to match. Replace screenshots that no longer match what the pull request does, or say plainly which ones show an earlier state.
+- **Before a follow-up, check what actually merged.** A pull request can merge before its last commits are pushed. Compare `git log origin/<default>..origin/<branch>`. If commits were left behind, cherry-pick them onto a new branch from the default branch and open a follow-up pull request that says so.
+
+## Hosting
+
+- **Projects host on Cloudflare Workers by default:** production from the default branch, and a preview build at its own URL for every other branch.
+- **The setup** is in the `new-project` skill, and each project's `docs/hosting.md`.
+- **Change the host's configuration** (`wrangler.jsonc`) in a pull request like any other change. Its preview build is the test.
+
+## Screenshots
+
+- When you take screenshots of a change, put them in the pull request's description.
+- **Keep them out of the project's own repository and branches:** the host builds every pushed branch, which uses build quota. Store them in the project's screenshots repository instead, which isn't connected to the host, one folder per pull request (`pr-<number>/`).
+- **Link them by raw URL:** `https://raw.githubusercontent.com/<owner>/<screenshots-repo>/main/pr-<number>/<name>.png`.
+- **Don't mention pull request numbers in commit messages there,** so those commits stay out of pull request timelines.
+- **Push with `git -c push.negotiate=true push`,** so a shallow clone sends only what's new.
+- The `open-pr` skill does all of this in order: it opens the pull request to get its number, pushes the screenshots, then links them.
+- **Compose several shots into one sheet** (`screenshot-sheet` skill) rather than many separate images: phone and desktop, light and dark, before and after.
+
+## Verifying changes
+
+Check every change before calling it done, against the built app, not only the dev server. Pick the check that fits the change:
+
+- **A refactor** (no change in behavior intended): capture the UI's state after every interaction in the old build and the new one, and compare them (`verify-refactor`). Capture the old build twice, to tell real differences from noise.
+- **A visual or CSS change:** take screenshots of the old and new builds at phone and desktop widths, in light and dark, and diff them pixel by pixel (`verify-visual`). Look at every difference, and confirm each one is intended. Report any unintended one, even if it's an improvement.
+- **A glitch that lasts a frame or two** (a flash, a seam, a jump): record the interaction frame by frame and look at the frames that changed (`record-frames`). Reproduce it before fixing it, and record again after, to show it's gone.
+- **Sub-pixel seams and gaps** often show only at fractional device pixel ratios. Check at 2.625 and 3 as well as 1 and 2.
+- **Motion:** check with reduced motion too.
+- **If a browser that matters can't be tested here** (e.g. Firefox on Android, when only Chromium is installed), say so, and say what would show the fix worked.
+
+Run the project's formatter, type checker and tests before every commit.
+
+## Reporting back
+
+- **Say what was done, what was verified and what wasn't,** in plain terms.
+- **When a fix can't be confirmed here,** say so plainly, give the likely cause and why, and what to try next if it doesn't work.
+- **When the user's report and your check disagree** (e.g. a glitch you can't reproduce), believe the report. Look for what differs: the browser, device, timing or interaction.
+
+## Code style
+
+### Formatting
+
+- **Format with Prettier** (`npm run format`, which runs `prettier --write .`), and check it with `npm run format:check` before every commit.
+- **The shared settings** are single quotes and lines up to 120 characters wide (`.prettierrc.json`).
+- **Leave generated files and lockfiles out** with `.prettierignore`, e.g. `dist/` and `package-lock.json`.
+- **A project in a language Prettier doesn't cover** uses that language's standard formatter, named in its Project settings.
+
+### Readable code
+
+- blank lines between steps
+- descriptive names
+- brief comments on intent: why, not what
+
+### Regular expressions
+
+- **Name capture groups,** e.g. `(?<letter>[A-G])`, and read them by name, never by position.
+- **Use `(?:…)` for groups that only group.**
+- **To replace by named group,** use `replaceMatches` from `src/regex.ts`: it gives a `.replace` callback the groups by name.
+- **Give a pattern that does real work examples,** with `withExamples` (also in `src/regex.ts`), right where it's defined: what it matches, with what each group captures, and what it rejects.
+  - `tests/regex-examples.test.ts` finds every pattern with examples and checks them all, so the examples can't drift from the pattern.
+  - Tiny, obvious patterns (`/\s+/`, `/-/g`) don't need examples.
+- **A project without these helpers** adds them from the `new-project` skill's templates (`templates/code/`).
+- **In another language,** follow the same rules in its own way: named groups, and examples checked by a test.
+
+### Changing code
+
+When splitting up or simplifying code, keep its behavior identical unless the pull request says otherwise, and verify it (see above).
