@@ -13,18 +13,18 @@ import { withExamples } from './regex.ts';
 
 export type Engine = 'browser' | 'server';
 
-export interface VoiceSettings {
+export type VoiceSettings = {
   engine: Engine;
   browserVoice?: string;
   rate: number;
   serverVoice: string;
-}
+};
 
-interface Chunk {
+type Chunk = {
   text: string;
   /** Server engine: the audio, fetched ahead of time. */
   audio?: Promise<string | undefined>;
-}
+};
 
 /** The end of a sentence: its punctuation, any closing quotes or brackets, and the space after. */
 const SENTENCE_END = withExamples(/[.!?…]["'”’)\]]*\s+/g, {
