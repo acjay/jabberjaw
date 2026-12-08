@@ -117,6 +117,7 @@ export function parseAt(params: URLSearchParams): LatLon {
   return { lat, lon };
 }
 
+/** How the traveler is getting around, `driving` (the default) or `walking`. */
 export function parseMode(mode: string | null): TravelMode {
   if (mode == null || mode === '' || mode === 'driving') return 'driving';
   if (mode === 'walking') return 'walking';
