@@ -1,6 +1,8 @@
+/** What the app remembers between visits, in localStorage: the settings and the stories told. */
 import type { StoryLength, Told } from '../shared/types.ts';
 import type { Engine } from './narrator.ts';
 
+/** Everything in the settings panel. */
 export interface Settings {
   length: StoryLength;
   mode: 'auto' | 'driving' | 'walking';
@@ -33,6 +35,7 @@ const DEFAULTS: Settings = {
 
 const KEY = { settings: 'jj.settings', history: 'jj.history', welcomed: 'jj.welcomed' };
 
+/** The saved settings, with defaults for anything never set (or unreadable). */
 export function loadSettings(): Settings {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY.settings) ?? '{}') };
@@ -41,6 +44,7 @@ export function loadSettings(): Settings {
   }
 }
 
+/** Save every setting. */
 export function saveSettings(s: Settings) {
   localStorage.setItem(KEY.settings, JSON.stringify(s));
 }
@@ -54,14 +58,17 @@ export function loadHistory(): Told[] {
   }
 }
 
+/** Remember a story, keeping the newest 300. */
 export function addToHistory(t: Told) {
   localStorage.setItem(KEY.history, JSON.stringify([t, ...loadHistory()].slice(0, 300)));
 }
 
+/** Forget every story, so subjects can be told again. */
 export function clearHistory() {
   localStorage.removeItem(KEY.history);
 }
 
+/** True only the first time it's asked on this device: for showing the welcome once. */
 export function firstVisit(): boolean {
   const first = !localStorage.getItem(KEY.welcomed);
   localStorage.setItem(KEY.welcomed, '1');
