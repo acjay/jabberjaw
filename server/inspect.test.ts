@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAt, parseRadius } from './inspect.ts';
+import { parseAt, parseMode, parseNumber, parseRadius } from './inspect.ts';
 
 describe('parseAt', () => {
   it('reads coordinates as maps copy them', () => {
@@ -28,5 +28,27 @@ describe('parseRadius', () => {
 
   it("rejects what isn't a distance", () => {
     expect(() => parseRadius('far')).toThrow(/isn't a distance/);
+  });
+});
+
+describe('parseMode', () => {
+  it('defaults to driving, and takes walking', () => {
+    expect(parseMode(null)).toBe('driving');
+    expect(parseMode('walking')).toBe('walking');
+  });
+
+  it('rejects anything else', () => {
+    expect(() => parseMode('flying')).toThrow(/driving or walking/);
+  });
+});
+
+describe('parseNumber', () => {
+  it('reads a number, or nothing when blank', () => {
+    expect(parseNumber(new URLSearchParams({ heading: '180' }), 'heading')).toBe(180);
+    expect(parseNumber(new URLSearchParams({ heading: '' }), 'heading')).toBeUndefined();
+  });
+
+  it("rejects what isn't a number", () => {
+    expect(() => parseNumber(new URLSearchParams({ speed: 'fast' }), 'speed')).toThrow(/isn't a number/);
   });
 });
