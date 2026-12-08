@@ -5,7 +5,7 @@ import type { Place } from './context.ts';
 import { buildStoryPrompt, SYSTEM_PROMPT } from './prompts.ts';
 
 /**
- * Streams a story as events: one "title", then "text" deltas.
+ * The entry point: streams a story from Claude, as one "title" event and then "text" deltas.
  * The model is asked to start with "TITLE: ..."; we peel that line off as it arrives.
  */
 export async function* tellStory(
