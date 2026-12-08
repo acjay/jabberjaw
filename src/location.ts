@@ -1,0 +1,105 @@
+import { bearingDeg, distanceM, lerp, type LatLon } from '../shared/geo.ts';
+import type { SimRoute } from './routes.ts';
+
+export interface Fix extends LatLon {
+  /** Direction of travel, degrees from north. */
+  heading?: number;
+  /** Meters per second. */
+  speed?: number;
+  accuracy?: number;
+  time: number;
+}
+
+export interface LocationSource {
+  start(onFix: (fix: Fix) => void, onError: (message: string) => void): void;
+  stop(): void;
+}
+
+/** Real GPS via the browser. Fills in heading/speed from successive fixes when the device doesn't. */
+export class GpsSource implements LocationSource {
+  private watchId?: number;
+  /** Last point we measured movement from. Only replaced once we've clearly moved away from it. */
+  private anchor?: Fix;
+  private heading?: number;
+
+  start(onFix: (fix: Fix) => void, onError: (message: string) => void) {
+    if (!('geolocation' in navigator)) return onError('This browser has no geolocation.');
+    this.watchId = navigator.geolocation.watchPosition(
+      (p) => {
+        const fix: Fix = {
+          lat: p.coords.latitude,
+          lon: p.coords.longitude,
+          accuracy: p.coords.accuracy,
+          heading: p.coords.heading ?? undefined,
+          speed: p.coords.speed ?? undefined,
+          time: p.timestamp,
+        };
+        const anchor = this.anchor;
+        const moved = anchor ? distanceM(anchor, fix) : 0;
+        // Ignore jitter: only derive a heading once we've moved well beyond the GPS error.
+        if (!anchor || moved > Math.max(20, fix.accuracy ?? 0)) {
+          if (anchor) {
+            this.heading = bearingDeg(anchor, fix);
+            fix.speed ??= moved / Math.max(1, (fix.time - anchor.time) / 1000);
+          }
+          this.anchor = fix;
+        }
+        if (fix.heading == null || Number.isNaN(fix.heading)) fix.heading = this.heading;
+        else this.heading = fix.heading;
+        onFix(fix);
+      },
+      (e) => onError(e.code === e.PERMISSION_DENIED ? 'Location permission was denied.' : e.message),
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 30_000 },
+    );
+  }
+
+  stop() {
+    if (this.watchId != null) navigator.geolocation.clearWatch(this.watchId);
+    this.watchId = undefined;
+    this.anchor = undefined;
+    this.heading = undefined;
+  }
+}
+
+/** Travels a route at its speed (times a speed-up factor), emitting a fix every second. */
+export class SimSource implements LocationSource {
+  private timer?: number;
+
+  constructor(
+    private route: SimRoute,
+    private speedup = 1,
+  ) {}
+
+  start(onFix: (fix: Fix) => void) {
+    const pts = this.route.points.map(([lat, lon]) => ({ lat, lon }));
+    let leg = 0;
+    let along = 0; // meters into the current leg
+    const tick = () => {
+      along += this.route.speed * this.speedup;
+      while (leg < pts.length - 1 && along > distanceM(pts[leg], pts[leg + 1])) {
+        along -= distanceM(pts[leg], pts[leg + 1]);
+        leg++;
+      }
+      if (leg >= pts.length - 1) {
+        // End of the route: stay parked at the last point.
+        onFix({ ...pts[pts.length - 1], speed: 0, time: Date.now(), accuracy: 5 });
+        return;
+      }
+      const a = pts[leg];
+      const b = pts[leg + 1];
+      onFix({
+        ...lerp(a, b, along / distanceM(a, b)),
+        heading: bearingDeg(a, b),
+        speed: this.route.speed,
+        accuracy: 5,
+        time: Date.now(),
+      });
+    };
+    tick();
+    this.timer = window.setInterval(tick, 1000);
+  }
+
+  stop() {
+    clearInterval(this.timer);
+  }
+}
