@@ -3,7 +3,8 @@
 > 🤖 **Agent-written.** This document was written by an AI agent.
 
 Jabberjaw tells podcast-style stories about the places you're passing, by car or on foot. See the
-README for how it works. `legacy/` is the original implementation, kept for reference only: don't
+README for how it works and where the experience is tuned (`server/prompts.ts`, `TUNING` in
+`server/select.ts`). `legacy/` is the original implementation, kept for reference only: don't
 change or build it.
 
 ## Project settings
@@ -19,6 +20,9 @@ The shared workflow (below) refers to these.
 ## Working on Jabberjaw
 
 - **It's a Cloudflare Worker plus a single-page app.** `server/worker.ts` handles `/api/*`, and everything else is the app in `src/`. After changing `wrangler.jsonc`, run `npm run types`.
+- **Keys are secrets:** `.dev.vars` locally (see `.dev.vars.example`), and the Worker's secrets in Cloudflare. Never commit them.
+- **A cloud session usually can't reach Wikipedia or OpenStreetMap, and has no Claude key.** To check the story flow end to end anyway, run a local mock of the three services, point the Worker at it temporarily (the URLs in `server/context.ts`, and `baseURL` on the Anthropic client in `server/story.ts`), and put a placeholder key in `.dev.vars`. Revert all three before committing, and say in the pull request what was mocked.
+- **Story quality can only be judged with real calls.** Say in the pull request when a change to prompts or scoring wasn't tried against Claude and the live data sources.
 
 ## Shared workflow
 

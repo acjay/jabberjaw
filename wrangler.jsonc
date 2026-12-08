@@ -15,7 +15,10 @@
   },
 
   // Settings that aren't secret. The keys are secrets: see docs/hosting.md.
-  "vars": {},
+  "vars": {
+    "JABBERJAW_MODEL": "claude-opus-5-5",
+    "JABBERJAW_EFFORT": "low",
+  },
 
   "observability": { "enabled": true },
 

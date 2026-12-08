@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local development. In Cloudflare, set these as secrets (docs/hosting.md).
+
+# Required: Claude writes the stories.
+ANTHROPIC_API_KEY=
