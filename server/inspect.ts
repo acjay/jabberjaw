@@ -200,6 +200,7 @@ export function parseNumber(params: URLSearchParams, name: string): number | und
   return number;
 }
 
+/** How long a story to ask for: `short`, `medium` (the default) or `long`. */
 export function parseLength(length: string | null): StoryLength {
   if (length == null || length === '') return 'medium';
   if (length === 'short' || length === 'medium' || length === 'long') return length;
