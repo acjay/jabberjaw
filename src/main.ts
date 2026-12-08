@@ -1,8 +1,9 @@
 import { distanceM } from '../shared/geo.ts';
-import type { ScoredCandidate, StoryEvent, StoryRequest, TravelMode } from '../shared/types.ts';
-import { type Fix, GpsSource, type LocationSource, SimSource } from './location.ts';
+import type { ScoredCandidate, Spot, StoryEvent, StoryRequest, TravelMode } from '../shared/types.ts';
+import { type Fix, GpsSource, type LocationSource, SimSource, SpotSource } from './location.ts';
 import { Narrator } from './narrator.ts';
 import { ROUTES } from './routes.ts';
+import { findSpot } from './spot.ts';
 import {
   addToHistory,
   clearHistory,
@@ -50,6 +51,8 @@ type Phase = 'off' | 'waiting' | 'looking' | 'telling' | 'resting';
 let phase: Phase = 'off';
 let paused = false;
 let source: LocationSource | undefined;
+/** Where the "spot" source is, once found. */
+let spot: Spot | undefined;
 let fix: Fix | undefined;
 let startFix: Fix | undefined;
 /** Recent fixes, for working out walking vs. driving. */
@@ -127,8 +130,10 @@ async function start() {
   storyAbort = new AbortController();
   const mySession = ++session;
 
-  const route = ROUTES.find((r) => r.id === settings.source);
-  source = route ? new SimSource(route, settings.simSpeedup) : new GpsSource();
+  // Stopped while finding the spot, or it couldn't be found.
+  const found = await locationSource();
+  if (!found || mySession !== session) return;
+  source = found;
   source.start(onFix, (message) => {
     showError(message);
     stop();
@@ -140,6 +145,24 @@ async function start() {
 
   if (firstVisit()) await narrator.say(WELCOME);
   runLoop(mySession);
+}
+
+/** The source the settings ask for, or none if the spot to try can't be found. */
+async function locationSource(): Promise<LocationSource | undefined> {
+  const route = ROUTES.find((r) => r.id === settings.source);
+  if (route) return new SimSource(route, settings.simSpeedup);
+  if (settings.source !== 'spot') return new GpsSource();
+
+  setPhase('looking', 'Finding the spot…');
+  try {
+    spot = await findSpot(settings.spot);
+  } catch (e) {
+    showError(e instanceof Error ? e.message : String(e));
+    stop();
+    return undefined;
+  }
+  const heading = settings.spotHeading === '' ? undefined : Number(settings.spotHeading);
+  return new SpotSource(spot, settings.mode === 'walking' ? 'walking' : 'driving', heading);
 }
 
 function onFix(f: Fix) {
@@ -300,6 +323,7 @@ function togglePause() {
 }
 
 function stop() {
+  session++; // ends this session's loop, and a start still finding its spot
   setPhase('off');
   storyAbort.abort();
   narrator.reset();
@@ -349,7 +373,7 @@ function renderStats() {
   const rows: [string, string][] = [
     ['Phase', phase + (paused ? ' (paused)' : '')],
     ['Mode', travelMode() + (settings.mode === 'auto' ? ' (auto)' : '')],
-    ['Source', settings.source === 'gps' ? 'GPS' : `simulated ×${settings.simSpeedup}`],
+    ['Source', sourceLabel()],
   ];
   if (fix) {
     rows.push(
@@ -360,6 +384,12 @@ function renderStats() {
     if (startFix && phase === 'waiting') rows.push(['Moved', `${Math.round(distanceM(fix, startFix))} m`]);
   }
   ui.stats.replaceChildren(...rows.flatMap(([k, v]) => [el('dt', k), el('dd', v)]));
+}
+
+function sourceLabel(): string {
+  if (settings.source === 'gps') return 'GPS';
+  if (settings.source === 'spot') return `spot: ${spot?.label ?? (settings.spot || '—')}`;
+  return `simulated ×${settings.simSpeedup}`;
 }
 
 function renderCandidates(placeLine: string, candidates: ScoredCandidate[]) {
@@ -434,6 +464,12 @@ function populateSettings(config: { tts: boolean; voices: string[] }) {
   const sim = new URLSearchParams(location.search).get('sim');
   if (sim && ROUTES.some((r) => r.id === sim)) settings.source = sim;
 
+  // ?at=<place or coordinates> tries the app at a spot, and &mode=walking or driving sets the trip.
+  const at = new URLSearchParams(location.search).get('at');
+  if (at) Object.assign(settings, { source: 'spot', spot: at });
+  const mode = new URLSearchParams(location.search).get('mode');
+  if (mode === 'walking' || mode === 'driving') settings.mode = mode;
+
   for (const [key, value] of Object.entries(settings)) {
     const input = form.elements.namedItem(key) as HTMLInputElement | null;
     if (!input) continue;
@@ -458,6 +494,8 @@ function populateSettings(config: { tts: boolean; voices: string[] }) {
       styleNotes: data.get('styleNotes') as string,
       source: data.get('source') as string,
       simSpeedup: Number(data.get('simSpeedup')),
+      spot: data.get('spot') as string,
+      spotHeading: data.get('spotHeading') as string,
     };
     saveSettings(settings);
     narrator.voice = voiceSettings();
@@ -470,7 +508,9 @@ function syncSettingsVisibility() {
   for (const e of ui.settings.querySelectorAll<HTMLElement>('[data-engine]')) {
     e.hidden = e.dataset.engine !== settings.engine;
   }
-  for (const e of ui.settings.querySelectorAll<HTMLElement>('[data-sim]')) e.hidden = settings.source === 'gps';
+  const isRoute = ROUTES.some((r) => r.id === settings.source);
+  for (const e of ui.settings.querySelectorAll<HTMLElement>('[data-sim]')) e.hidden = !isRoute;
+  for (const e of ui.settings.querySelectorAll<HTMLElement>('[data-spot]')) e.hidden = settings.source !== 'spot';
 }
 
 // ---------------------------------------------------------------------------------------------

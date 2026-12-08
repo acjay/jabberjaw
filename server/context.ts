@@ -7,7 +7,7 @@
  * prototype; a real deployment would want its own geocoder or a paid provider.
  */
 import { bearingDeg, distanceM, type LatLon } from '../shared/geo.ts';
-import type { Candidate } from '../shared/types.ts';
+import type { Candidate, Spot } from '../shared/types.ts';
 
 const USER_AGENT = 'Jabberjaw/0.1 (location-aware narration prototype)';
 const WIKI_API = 'https://en.wikipedia.org/w/api.php';
@@ -77,6 +77,13 @@ export function mergeCandidates(place: Place, articles: Candidate[]): Candidate[
 // Nominatim
 
 let lastNominatimCall = 0;
+
+/** Waits until another Nominatim request is allowed: its policy is at most one a second. */
+async function nominatimTurn() {
+  const wait = lastNominatimCall + 1100 - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastNominatimCall = Date.now();
+}
 const placeCache = new Map<string, Place>();
 
 const MAJOR_ROADS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'motorway_link', 'trunk_link']);
@@ -87,11 +94,7 @@ async function reverseGeocode(pos: LatLon): Promise<Place> {
   const cached = placeCache.get(key);
   if (cached) return cached;
 
-  // Nominatim's policy is at most one request per second.
-  const wait = lastNominatimCall + 1100 - Date.now();
-  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-  lastNominatimCall = Date.now();
-
+  await nominatimTurn();
   const url = new URL('https://nominatim.openstreetmap.org/reverse');
   url.search = new URLSearchParams({
     format: 'jsonv2',
@@ -110,6 +113,30 @@ async function reverseGeocode(pos: LatLon): Promise<Place> {
   const place = parseNominatim(await res.json());
   placeCache.set(key, place);
   return place;
+}
+
+/** Finds a place by name, e.g. "Bixby Creek Bridge" or "Times Square, New York". */
+export async function geocode(query: string): Promise<Spot | undefined> {
+  await nominatimTurn();
+  const url = new URL('https://nominatim.openstreetmap.org/search');
+  url.search = new URLSearchParams({ format: 'jsonv2', q: query, limit: '1' }).toString();
+  const res = await fetch(url, {
+    headers: { 'User-Agent': USER_AGENT },
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!res.ok) throw new Error(`Nominatim ${res.status}`);
+  return parseSearch(await res.json());
+}
+
+export function parseSearch(data: any): Spot | undefined {
+  const first = Array.isArray(data) ? data[0] : undefined;
+  if (!first) return undefined;
+  // The full name runs down to the country and postcode; the first few parts say where it is.
+  const label = String(first.display_name ?? first.name ?? '')
+    .split(', ')
+    .slice(0, 3)
+    .join(', ');
+  return { lat: Number(first.lat), lon: Number(first.lon), label };
 }
 
 export function parseNominatim(data: any): Place {

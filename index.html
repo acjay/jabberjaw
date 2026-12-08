@@ -94,6 +94,25 @@
             >Location
             <select name="source">
               <option value="gps">Real GPS</option>
+              <option value="spot">A spot I pick (no travel needed)</option>
+            </select>
+          </label>
+          <label data-spot
+            >Place or coordinates
+            <input name="spot" type="text" placeholder="e.g. Bixby Creek Bridge, or 36.3715, -121.9018" />
+          </label>
+          <label data-spot
+            >Facing
+            <select name="spotHeading">
+              <option value="">Any direction</option>
+              <option value="0">North</option>
+              <option value="45">Northeast</option>
+              <option value="90">East</option>
+              <option value="135">Southeast</option>
+              <option value="180">South</option>
+              <option value="225">Southwest</option>
+              <option value="270">West</option>
+              <option value="315">Northwest</option>
             </select>
           </label>
           <label data-sim

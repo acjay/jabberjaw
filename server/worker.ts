@@ -3,7 +3,7 @@
  * reaches it (see `run_worker_first` in wrangler.jsonc).
  */
 import type { StoryEvent, StoryRequest } from '../shared/types.ts';
-import { enrich, gatherSurroundings } from './context.ts';
+import { enrich, gatherSurroundings, geocode } from './context.ts';
 import { scoreCandidates, TUNING } from './select.ts';
 import { tellStory } from './story.ts';
 import { synthesize, TTS_VOICES, ttsAvailable } from './tts.ts';
@@ -16,6 +16,7 @@ export default {
     if (pathname === '/api/health') return Response.json({ ok: true });
 
     if (request.method === 'POST' && pathname === '/api/story') return handleStory(await request.json());
+    if (pathname === '/api/geocode') return handleGeocode(new URL(request.url).searchParams.get('q') ?? '');
     if (request.method === 'POST' && pathname === '/api/tts') return handleTts(await request.json());
     if (pathname === '/api/config') return Response.json({ tts: ttsAvailable(), voices: TTS_VOICES });
 
@@ -61,6 +62,18 @@ function handleStory(body: StoryRequest): Response {
   return new Response(stream, {
     headers: { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' },
   });
+}
+
+/** A place name → where it is, for trying the app at a spot of the listener's choosing. */
+async function handleGeocode(query: string): Promise<Response> {
+  if (!query.trim()) return new Response('Missing q', { status: 400 });
+  try {
+    const spot = await geocode(query);
+    return spot ? Response.json(spot) : new Response('Not found', { status: 404 });
+  } catch (e) {
+    console.error('[geocode]', e);
+    return new Response('Geocoding failed', { status: 502 });
+  }
 }
 
 /** Text → mp3, via OpenAI. */
