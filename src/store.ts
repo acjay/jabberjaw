@@ -3,7 +3,7 @@ import type { StoryLength, Told } from '../shared/types.ts';
 import type { Engine } from './narrator.ts';
 
 /** Everything in the settings panel. */
-export interface Settings {
+export type Settings = {
   length: StoryLength;
   mode: 'auto' | 'driving' | 'walking';
   engine: Engine;
@@ -18,7 +18,7 @@ export interface Settings {
   /** "gps" or a simulated route id. */
   source: string;
   simSpeedup: number;
-}
+};
 
 const DEFAULTS: Settings = {
   length: 'medium',
