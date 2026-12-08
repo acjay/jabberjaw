@@ -4,16 +4,21 @@
  */
 import type { StoryEvent, StoryRequest } from '../shared/types.ts';
 import { enrich, gatherSurroundings } from './context.ts';
+import { handleInspect } from './inspect.ts';
 import { scoreCandidates, TUNING } from './select.ts';
 import { tellStory } from './story.ts';
 import { synthesize, TTS_VOICES, ttsAvailable } from './tts.ts';
 
 export default {
   async fetch(request) {
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname } = url;
 
     // Confirms a deployment is up and its Worker is answering.
     if (pathname === '/api/health') return Response.json({ ok: true });
+
+    // For trying the server's steps by hand: see server/inspect.ts.
+    if (pathname === '/api/inspect' || pathname.startsWith('/api/inspect/')) return handleInspect(url);
 
     if (request.method === 'POST' && pathname === '/api/story') return handleStory(await request.json());
     if (request.method === 'POST' && pathname === '/api/tts') return handleTts(await request.json());
