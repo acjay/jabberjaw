@@ -18,9 +18,15 @@ export type Settings = {
   waitForMovement: boolean;
   styleNotes: string;
 
-  /** "gps" or a simulated route id. */
+  /** "gps", "spot", or a simulated route id. */
   source: string;
   simSpeedup: number;
+
+  /** For the "spot" source: a place's name, or coordinates. */
+  spot: string;
+
+  /** For the "spot" source: degrees from north the traveler is facing, or '' for no direction. */
+  spotHeading: string;
 };
 
 const DEFAULTS: Settings = {
@@ -34,6 +40,8 @@ const DEFAULTS: Settings = {
   styleNotes: '',
   source: 'gps',
   simSpeedup: 1,
+  spot: '',
+  spotHeading: '',
 };
 
 const KEY = { settings: 'jj.settings', history: 'jj.history', welcomed: 'jj.welcomed' };

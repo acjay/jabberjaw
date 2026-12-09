@@ -13,7 +13,7 @@ to tweak. The original Deno/Danet backend and Kiro specs live in [`legacy/`](leg
 ```
 phone browser                                  Cloudflare Worker (server/worker.ts)
 ─────────────                                  ────────────────────────────────────
-GPS (or a simulated route)
+GPS (or a spot, or a simulated route)
   │ every story: position, heading,
   │ speed, stories already heard ──POST /api/story──▶  1. What's around?   Nominatim (road, town, county, state)
   │                                                                        Wikipedia geosearch (nearby articles)
@@ -55,10 +55,20 @@ cp .dev.vars.example .dev.vars   # then add your ANTHROPIC_API_KEY (and optional
 npm run dev
 ```
 
-Open http://localhost:5173. To try it without going anywhere, pick a **Simulate** route in
-Settings (or open `http://localhost:5173/?sim=pch`). Routes include Highway 1 down to Big Sur,
-Route 66 into Flagstaff, US 1 in New Jersey, and walks through Lower Manhattan and Boston's
-Freedom Trail.
+Open http://localhost:5173.
+
+### Trying it without going anywhere
+
+Any of these work on a preview build too, which is the easiest way to hear real stories:
+
+- **A spot you pick.** In Settings, set **Location** to **A spot I pick**, then type a place
+  ("Bixby Creek Bridge", "Times Square") or coordinates as maps copy them (`36.3715, -121.9018`).
+  Pick a direction to face if you like: what's ahead then scores higher, as it would on a real
+  trip. The narrator stays there, telling one story after another, as if you were passing by.
+  A link does the same: `/?at=Bixby Creek Bridge`, or `/?at=Fenway Park&mode=walking`.
+- **A simulated route.** Pick a **Simulate** route in Settings, or open `/?sim=pch`. Routes include
+  Highway 1 down to Big Sur, Route 66 into Flagstaff, US 1 in New Jersey, and walks through Lower
+  Manhattan and Boston's Freedom Trail (all in `src/routes.ts`).
 
 Phones only allow GPS on HTTPS pages, so for a real-world test use a preview build rather than
 `http://<laptop-ip>:5173`.
