@@ -449,3 +449,48 @@ body.trip-preview {
 .trip-preview a {
   color: var(--accent);
 }
+.trip-versions {
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.trip-version-row,
+.trip-add-version {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.trip-version-row select,
+.trip-add-version select {
+  flex: 1;
+}
+.trip-add-version {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+}
+.trip-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+.trip-tabs button {
+  flex: none;
+}
+.trip-tabs button[aria-selected='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.trip-cost {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.trip-version-row button,
+.trip-add-version button {
+  flex: none;
+}
