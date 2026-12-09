@@ -381,6 +381,8 @@ ${EXAMPLES.map(([name, at]) => `  <li><a href="/api/inspect/surroundings?at=${at
 the candidate id given), without asking it. The prompts are in <code>server/prompts.ts</code>.</p>
 <p><b>Tell the story:</b> asks Claude for that story, as the app would, and shows it as it's
 written. This one costs a call to Claude. Each scored candidate links to its own prompt and story too.</p>
+<p><b>Read it aloud:</b> tells the same story on a page that speaks it as it's written, with the
+app's narrator, in this browser's voice or an OpenAI voice.</p>
 <form action="/api/inspect/scores">
   <label>Coordinates
     <input name="at" required placeholder="36.3715, -121.9018"></label>
@@ -405,6 +407,7 @@ ${['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Nor
   <button>Score</button>
   <button formaction="/api/inspect/prompt">Show the prompt</button>
   <button formaction="/api/inspect/story">Tell the story</button>
+  <button formaction="/listen">Read it aloud</button>
 </form>
 
 <h2>Background for a subject</h2>
