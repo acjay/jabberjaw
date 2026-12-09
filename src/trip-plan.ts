@@ -54,6 +54,9 @@ export type Telling = {
 export type PlannedStory = Telling & {
   number: number;
 
+  /** What had been told before it, newest first: to ask for it again, the same way. */
+  toldBefore: Told[];
+
   /** When it's asked for, when it starts being heard, and when it ends. */
   asked: Moment;
   start: Moment;
@@ -108,7 +111,17 @@ export async function* planTrip(
 
     if (!telling.subject || telling.error) {
       const end = momentAt(route, seconds + RETRY_S);
-      yield { ...telling, number, asked, start: asked, end, words: 0, estimated: false, pastArrival: false };
+      yield {
+        ...telling,
+        number,
+        toldBefore: [...told],
+        asked,
+        start: asked,
+        end,
+        words: 0,
+        estimated: false,
+        pastArrival: false,
+      };
       seconds += RETRY_S;
       continue;
     }
@@ -119,6 +132,7 @@ export async function* planTrip(
     yield {
       ...telling,
       number,
+      toldBefore: [...told],
       asked,
       start: momentAt(route, startSeconds),
       end: momentAt(route, endSeconds),
