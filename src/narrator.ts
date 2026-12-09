@@ -10,15 +10,7 @@
  */
 
 import { withExamples } from './regex.ts';
-
-export type Engine = 'browser' | 'server';
-
-export type VoiceSettings = {
-  engine: Engine;
-  browserVoice?: string;
-  rate: number;
-  serverVoice: string;
-};
+import type { VoiceSettings } from './voice.ts';
 
 type Chunk = {
   text: string;

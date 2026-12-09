@@ -59,14 +59,15 @@ Open http://localhost:5173.
 
 ### Trying it without going anywhere
 
-Any of these work on a preview build too, which is the easiest way to hear real stories:
+Switch the page from **Live** to **Test** at the top (stop a trip first). Either of these works on a
+preview build too, which is the easiest way to hear real stories:
 
-- **A spot you pick.** In Settings, set **Location** to **A spot I pick**, then type a place
+- **A spot you pick.** Set **Try it** to **At a spot I pick**, then type a place
   ("Bixby Creek Bridge", "Times Square") or coordinates as maps copy them (`36.3715, -121.9018`).
   Pick a direction to face if you like: what's ahead then scores higher, as it would on a real
   trip. The narrator stays there, telling one story after another, as if you were passing by.
   A link does the same: `/?at=Bixby Creek Bridge`, or `/?at=Fenway Park&mode=walking`.
-- **A simulated route.** Pick a **Simulate** route in Settings, or open `/?sim=pch`. Routes include
+- **A simulated route.** Set **Try it** to a simulated route, or open `/?sim=pch`. Routes include
   Highway 1 down to Big Sur, Route 66 into Flagstaff, US 1 in New Jersey, and walks through Lower
   Manhattan and Boston's Freedom Trail (all in `src/routes.ts`).
 

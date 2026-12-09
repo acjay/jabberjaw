@@ -1,6 +1,6 @@
 /** What the app remembers between visits, in localStorage: the settings and the stories told. */
 import type { StoryLength, Told } from '../shared/types.ts';
-import type { Engine } from './narrator.ts';
+import type { Engine } from './voice.ts';
 
 /** Everything in the settings panel. */
 export type Settings = {
@@ -18,8 +18,11 @@ export type Settings = {
   waitForMovement: boolean;
   styleNotes: string;
 
-  /** "gps", "spot", or a simulated route id. */
+  /** Where the trip's location comes from: "gps" (Live), or "spot" or a simulated route id (Test). */
   source: string;
+
+  /** The Test source to go back to when switching from Live: "spot" or a simulated route id. */
+  testSource: string;
   simSpeedup: number;
 
   /** For the "spot" source: a place's name, or coordinates. */
@@ -39,6 +42,7 @@ const DEFAULTS: Settings = {
   waitForMovement: true,
   styleNotes: '',
   source: 'gps',
+  testSource: 'spot',
   simSpeedup: 1,
   spot: '',
   spotHeading: '',
@@ -49,7 +53,11 @@ const KEY = { settings: 'jj.settings', history: 'jj.history', welcomed: 'jj.welc
 /** The saved settings, with defaults for anything never set (or unreadable). */
 export function loadSettings(): Settings {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY.settings) ?? '{}') };
+    const saved: Partial<Settings> = JSON.parse(localStorage.getItem(KEY.settings) ?? '{}');
+
+    // Saved before there was a Live/Test switch: a test source saved then is the one to go back to.
+    const testSource = saved.testSource ?? (saved.source && saved.source !== 'gps' ? saved.source : undefined);
+    return { ...DEFAULTS, ...saved, ...(testSource ? { testSource } : {}) };
   } catch {
     return { ...DEFAULTS };
   }
