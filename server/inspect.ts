@@ -37,10 +37,10 @@ export async function handleInspect(url: URL): Promise<Response> {
     }
 
     return json({ error: 'No such endpoint. See /api/inspect.' }, 404);
-  } catch (e) {
-    if (e instanceof InputError) return json({ error: e.message, help: '/api/inspect' }, 400);
+  } catch (error) {
+    if (error instanceof InputError) return json({ error: error.message, help: '/api/inspect' }, 400);
 
-    throw e;
+    throw error;
   }
 }
 
@@ -55,7 +55,7 @@ async function surroundings(url: URL) {
     input: { at, radiusM },
     tookMs: Date.now() - started,
     place,
-    candidates: candidates.map((c) => ({ ...c, background: backgroundLink(url, at, c) })),
+    candidates: candidates.map((candidate) => ({ ...candidate, background: backgroundLink(url, at, candidate) })),
   };
 }
 
@@ -69,7 +69,7 @@ async function background(url: URL) {
 
   const at = parseAt(url.searchParams);
   const { candidates } = await gatherSurroundings(at, parseRadius(url.searchParams.get('radius')));
-  const candidate = candidates.find((c) => c.id === id);
+  const candidate = candidates.find((candidate) => candidate.id === id);
   if (!candidate) throw new InputError(`Nothing with id "${id}" near ${at.lat}, ${at.lon}.`);
 
   return enrich(candidate);
@@ -82,13 +82,21 @@ async function scores(url: URL) {
   const { place, scored } = await scoreAround(traveler);
 
   return {
-    input: { at, mode, heading: heading ?? null, speedMps: speed, radiusM, told: told.map((t) => t.subjectId), jitter },
+    input: {
+      at,
+      mode,
+      heading: heading ?? null,
+      speedMps: speed,
+      radiusM,
+      told: told.map((entry) => entry.subjectId),
+      jitter,
+    },
     place: place.line,
     picked: scored[0]?.name ?? null,
-    candidates: scored.map((c) => ({
-      ...c,
-      background: backgroundLink(url, at, c),
-      prompt: promptLink(url, c),
+    candidates: scored.map((candidate) => ({
+      ...candidate,
+      background: backgroundLink(url, at, candidate),
+      prompt: promptLink(url, candidate),
     })),
   };
 }
@@ -103,7 +111,7 @@ async function prompt(url: URL): Promise<string> {
   const { place, scored } = await scoreAround(traveler);
 
   const id = params.get('id');
-  const chosen = id ? scored.find((c) => c.id === id) : scored[0];
+  const chosen = id ? scored.find((candidate) => candidate.id === id) : scored[0];
   if (!chosen) throw new InputError(id ? `Nothing with id "${id}" here.` : 'Nothing nearby to talk about.');
 
   const subject = await enrich(chosen);
@@ -161,16 +169,16 @@ async function scoreAround(traveler: ReturnType<typeof parseTraveler>) {
 }
 
 /** The prompt for this candidate, with the same traveler as the current URL. */
-function promptLink(url: URL, c: Candidate): string {
+function promptLink(url: URL, candidate: Candidate): string {
   const link = new URL('/api/inspect/prompt', url);
   link.search = url.search;
-  link.searchParams.set('id', c.id);
+  link.searchParams.set('id', candidate.id);
   return link.toString();
 }
 
-function backgroundLink(url: URL, at: LatLon, c: Candidate): string {
+function backgroundLink(url: URL, at: LatLon, candidate: Candidate): string {
   const link = new URL('/api/inspect/background', url);
-  link.search = new URLSearchParams({ at: `${at.lat},${at.lon}`, id: c.id }).toString();
+  link.search = new URLSearchParams({ at: `${at.lat},${at.lon}`, id: candidate.id }).toString();
   return link.toString();
 }
 
@@ -300,7 +308,7 @@ scored candidate links to its own prompt too.</p>
   <label>Heading (what's ahead scores higher)
     <select name="heading">
       <option value="">None</option>
-${['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'].map((name, i) => `      <option value="${i * 45}">${name}</option>`).join('\n')}
+${['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'].map((name, index) => `      <option value="${index * 45}">${name}</option>`).join('\n')}
     </select></label>
   <label>Speed in meters a second (blank for typical: 25 driving, 1.4 walking)
     <input name="speed" type="number" step="any" min="0"></label>
