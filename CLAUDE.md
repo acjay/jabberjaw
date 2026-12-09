@@ -20,17 +20,10 @@ The shared workflow (below) refers to these.
 ## Working on Jabberjaw
 
 - **It's a Cloudflare Worker plus a single-page app.** `server/worker.ts` handles `/api/*`, and everything else is the app in `src/`. After changing `wrangler.jsonc`, run `npm run types`.
-- **Keys are secrets:** `.dev.vars` locally (see `.dev.vars.example`), and the Worker's secrets in Cloudflare. Never commit them.
-- **A cloud session usually can't reach Wikipedia or OpenStreetMap, and has no Claude key.** To check the story flow end to end anyway, run a local mock of the three services, point the Worker at it temporarily (the URLs in `server/context.ts`, and `baseURL` on the Anthropic client in `server/story.ts`), and put a placeholder key in `.dev.vars`. Revert all three before committing, and say in the pull request what was mocked.
+- **Keys:** the ones listed in `.dev.vars.example`. In Cloudflare, set them on both the **Production** and **Previews Base** tabs (`docs/hosting.md`).
+- **A cloud session usually can't reach Wikipedia or OpenStreetMap, and has no Claude key,** so check the story flow against mocks (see the shared workflow): point the URLs in `server/context.ts`, and `baseURL` on the Anthropic client in `server/story.ts`, at a local mock, with a placeholder key in `.dev.vars`.
 - **Story quality can only be judged with real calls.** Say in the pull request when a change to prompts or scoring wasn't tried against Claude and the live data sources.
 - **`/api/inspect` tries the server's steps by hand** (`server/inspect.ts`): each endpoint takes its inputs in the URL and answers with JSON. When a step gains inputs or a new step is added, add them there too, so it stays testable from a browser.
-
-## Code style
-
-- **Document each module's main entry points:** what they do, what they take, and how they fail.
-- **Blank lines:** before every comment (unless it opens a block), after every early `return`, `continue`, `break` or `throw`, and between logical chunks of code.
-- **No single-letter names**, not even in a lambda or a `catch`: name a variable for what it holds, e.g. `candidate`, `error`, `fraction`.
-- **Prefer `type` to `interface`**, e.g. `type Fix = LatLon & { … }` rather than `interface Fix extends LatLon`.
 
 ## Shared workflow
 

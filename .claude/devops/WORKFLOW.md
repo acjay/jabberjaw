@@ -28,6 +28,7 @@ Keep the header when editing such a document. Don't add it to documents a person
 - **Projects host on Cloudflare Workers by default:** production from the default branch, and a preview build at its own URL for every other branch.
 - **The setup** is in the `new-project` skill, and each project's `docs/hosting.md`.
 - **Change the host's configuration** (`wrangler.jsonc`) in a pull request like any other change. Its preview build is the test.
+- **Secrets** (API keys, tokens) live in the host's settings, and locally in a file git ignores, e.g. `.dev.vars`. Never in the repository. List the ones the project needs in an example file, e.g. `.dev.vars.example`.
 
 ## Screenshots
 
@@ -48,6 +49,10 @@ Check every change before calling it done, against the built app, not only the d
 - **A glitch that lasts a frame or two** (a flash, a seam, a jump): record the interaction frame by frame and look at the frames that changed (`record-frames`). Reproduce it before fixing it, and record again after, to show it's gone.
 - **Sub-pixel seams and gaps** often show only at fractional device pixel ratios. Check at 2.625 and 3 as well as 1 and 2.
 - **Motion:** check with reduced motion too.
+- **Code that calls other services** (an API, a data source): when the session can't reach them, or has no keys, check the code end to end against local mocks.
+  - Run a small mock of each service, point the code at it temporarily, and use placeholder secrets.
+  - Revert all of that before committing, and say in the pull request what was mocked.
+  - A mock shows the code's own logic and wiring work, not how it fares with the real services. Say so, and name the check that would show it, e.g. trying the preview build once its secrets are set.
 - **If a browser that matters can't be tested here** (e.g. Firefox on Android, when only Chromium is installed), say so, and say what would show the fix worked.
 
 Run the project's formatter, type checker and tests before every commit.
@@ -69,9 +74,15 @@ Run the project's formatter, type checker and tests before every commit.
 
 ### Readable code
 
-- blank lines between steps
-- descriptive names
-- brief comments on intent: why, not what
+- **Blank lines:**
+  - between logical chunks of code;
+  - before every comment, unless it opens a block;
+  - after every early `return`, `continue`, `break` or `throw`.
+- **Descriptive names, never single letters,** not even in a lambda, a loop or a `catch`: name a variable for what it holds, e.g. `candidate`, `error`, `fraction`.
+- **Brief comments on intent:** why, not what.
+- **Document each module's main entry points:** what they do, what they take, and how they fail.
+- **Comment each call to an outside API:** which API it is, with a link to its docs, and what the call asks for.
+- **In TypeScript, prefer `type` to `interface`,** e.g. `type Fix = LatLon & { … }` rather than `interface Fix extends LatLon`.
 
 ### Regular expressions
 
