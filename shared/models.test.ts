@@ -4,12 +4,12 @@ import { costUsd, describeConfig, STORY_MODELS, storyModel } from './models.ts';
 describe('costUsd', () => {
   it('prices input and output tokens at the model’s list prices', () => {
     // Opus 5.5: $4 a million in, $20 a million out.
-    expect(costUsd('claude-opus-5-5', 1000, 500)).toBeCloseTo(0.004 + 0.01);
-    expect(costUsd('claude-haiku-5-5', 1_000_000, 1_000_000)).toBeCloseTo(0.6);
+    expect(costUsd('claude-opus-5-5', { inputTokens: 1000, outputTokens: 500 })).toBeCloseTo(0.004 + 0.01);
+    expect(costUsd('claude-haiku-5-5', { inputTokens: 1_000_000, outputTokens: 1_000_000 })).toBeCloseTo(0.6);
   });
 
   it('gives no price for a model not in the list', () => {
-    expect(costUsd('claude-unknown', 1000, 1000)).toBeUndefined();
+    expect(costUsd('claude-unknown', { inputTokens: 1000, outputTokens: 1000 })).toBeUndefined();
   });
 });
 

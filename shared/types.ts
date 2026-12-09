@@ -69,7 +69,7 @@ export type StoryRequest = {
   effort?: Effort;
 };
 
-/** What telling a story took, and what it cost at list prices. */
+/** What telling a story took, and what it cost at list prices: everything the API says about the call. */
 export type StoryUsage = {
   /** The model asked, and the one that answered: another, when a declined story was retried on a fallback. */
   model: string;
@@ -80,8 +80,35 @@ export type StoryUsage = {
   /** Including the model's thinking, which is billed as output. */
   outputTokens: number;
 
-  /** At the asked model's list prices; a fallback's share is billed at its own. */
+  /** How many of the output tokens were thinking, when the API says. */
+  thinkingTokens?: number;
+
+  /** Prompt tokens written to and read from the cache. */
+  cacheWriteTokens: number;
+  cacheReadTokens: number;
+
+  /** Each model's share, when more than one answered (a fallback after a decline). */
+  attempts?: (TokenCountsByModel & { type: string })[];
+  serviceTier?: string;
+  speed?: string;
+  inferenceGeo?: string;
+  stopReason?: string;
+
+  /** Milliseconds from asking to the first words of the story, and to its end. */
+  msToFirstText?: number;
+  msTotal: number;
+
+  /** At list prices (shared/models.ts), each attempt at its own model's; missing for a model not listed. */
   costUsd?: number;
+};
+
+/** One model's tokens in a call. */
+export type TokenCountsByModel = {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheWriteTokens: number;
+  cacheReadTokens: number;
 };
 
 /** Newline-delimited JSON events streamed back from POST /api/story. */
