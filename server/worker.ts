@@ -17,7 +17,7 @@ export default {
     if (pathname === '/api/health') return Response.json({ ok: true });
 
     // For trying the server's steps by hand: see server/inspect.ts.
-    if (pathname === '/api/inspect' || pathname.startsWith('/api/inspect/')) return handleInspect(url);
+    if (pathname === '/api/inspect' || pathname.startsWith('/api/inspect/')) return handleInspect(url, tellStory);
 
     if (request.method === 'POST' && pathname === '/api/story') return handleStory(await request.json());
 
