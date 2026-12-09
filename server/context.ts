@@ -102,6 +102,9 @@ async function reverseGeocode(pos: LatLon): Promise<Place> {
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastNominatimCall = Date.now();
 
+  // Nominatim's reverse geocoding (https://nominatim.org/release-docs/latest/api/Reverse/): the
+  // nearest OpenStreetMap object to a point, with its address broken into parts (road, suburb,
+  // town, county, ...). zoom=17 stops at streets, so the answer is the road rather than a building.
   const url = new URL('https://nominatim.openstreetmap.org/reverse');
   url.search = new URLSearchParams({
     format: 'jsonv2',
@@ -155,6 +158,11 @@ export function parseNominatim(data: any): Place {
 // ---------------------------------------------------------------------------------------------
 // Wikipedia
 
+/**
+ * One call to the MediaWiki Action API's `query` module on English Wikipedia
+ * (https://www.mediawiki.org/wiki/API:Query). It's free and needs no key, only a descriptive
+ * User-Agent. formatversion=2 returns `pages` as an array rather than an object keyed by id.
+ */
 async function wikiQuery(params: Record<string, string>): Promise<any> {
   const url = new URL(WIKI_API);
   url.search = new URLSearchParams({
@@ -178,6 +186,9 @@ async function nearbyArticles(pos: LatLon, radiusM: number): Promise<Candidate[]
   const key = `${pos.lat.toFixed(3)},${pos.lon.toFixed(3)},${radiusM}`;
   let articles = articleCache.get(key);
   if (!articles) {
+    // Geosearch (https://www.mediawiki.org/wiki/API:Geosearch), used as a generator: it finds the
+    // articles with coordinates within the radius, nearest first, and `prop` then fetches each one's
+    // coordinates, short description, size (from `info`) and whether it's a disambiguation page.
     const data = await wikiQuery({
       generator: 'geosearch',
       ggscoord: `${pos.lat}|${pos.lon}`,
@@ -226,6 +237,9 @@ export async function enrich(subject: Candidate): Promise<Candidate> {
 
   for (const title of titles) {
     try {
+      // The article's text as plain text, from the TextExtracts extension
+      // (https://www.mediawiki.org/wiki/Extension:TextExtracts), following redirects so a guessed
+      // title like "Metuchen, New Jersey" still finds its article.
       const data = await wikiQuery({
         titles: title,
         redirects: '1',
