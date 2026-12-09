@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Jabberjaw: read it aloud</title>
+    <link rel="icon" href="/favicon.svg" />
+    <style>
+      body {
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        max-width: 40rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        color-scheme: light dark;
+      }
+      form {
+        display: grid;
+        gap: 0.5rem;
+        margin: 1rem 0;
+      }
+      label {
+        display: grid;
+        gap: 0.2rem;
+      }
+      select,
+      button {
+        font: inherit;
+        padding: 0.4rem;
+      }
+      pre {
+        white-space: pre-wrap;
+        font: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Read it aloud</h1>
+    <p>
+      Tells the story from the inputs in this page's address, as the <a href="/api/inspect">inspect</a> story step
+      would, and speaks it as it's written, the way the app's narrator does. It costs a call to Claude, and with an
+      OpenAI voice, a few calls to OpenAI.
+    </p>
+    <form id="controls">
+      <label
+        >Voice
+        <select id="voice">
+          <option value="browser">This browser's voice</option>
+        </select></label
+      >
+      <button id="start">Tell the story and read it aloud</button>
+      <button id="pause" type="button" disabled>Pause</button>
+    </form>
+    <p id="status"></p>
+    <pre id="story"></pre>
+    <script type="module" src="/src/listen.ts"></script>
+  </body>
+</html>

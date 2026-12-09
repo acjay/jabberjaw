@@ -185,7 +185,8 @@ const storyRoute = createRoute({
   description:
     'Asks Claude, as the app would, for a story about the top-scoring subject or the one given as `id`, and ' +
     'streams it as plain text as it is written. Takes the same inputs as the prompt. Unlike the other steps, ' +
-    'it costs a call to Claude.',
+    'it costs a call to Claude. To hear it spoken as it is written, open the same inputs at `/listen`, e.g. ' +
+    '[/listen?at=36.3715,-121.9018&heading=180&length=short](/listen?at=36.3715,-121.9018&heading=180&length=short).',
   request: { query: StoryQuery },
   responses: {
     // Declared without a schema, since the story streams: see the story route in api.ts.

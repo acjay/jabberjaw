@@ -111,6 +111,9 @@ edit one to try another place, or keep it as a link:
 - `/api/inspect/story?at=36.3715,-121.9018&heading=180&length=short`: the story itself. It asks
   Claude, as the app would, and shows the story as plain text as it's written. Takes the same
   inputs as `prompt`. Unlike the other steps, it costs a call to Claude.
+- `/listen?at=36.3715,-121.9018&heading=180&length=short` (linked from the story step):
+  the same story, spoken as it's written by the app's narrator, in the browser's voice or an
+  OpenAI voice. A page rather than JSON, since it plays sound.
 - `/api/inspect/background?title=Bixby Creek Bridge`: the Wikipedia intro a story would be
   grounded in.
 
