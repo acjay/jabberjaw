@@ -9,6 +9,7 @@ import { enrich, gatherSurroundings } from './context.ts';
 import { scoreCandidates, TUNING } from './select.ts';
 
 const DEFAULT_RADIUS_M = 2000;
+
 /** Wikipedia's geosearch goes no farther. */
 const MAX_RADIUS_M = 10_000;
 /** Meters per second assumed when none is given, so a heading counts as moving. */
@@ -30,9 +31,11 @@ export async function handleInspect(url: URL): Promise<Response> {
       case '/api/inspect/scores':
         return json(await scores(url));
     }
+
     return json({ error: 'No such endpoint. See /api/inspect.' }, 404);
   } catch (e) {
     if (e instanceof InputError) return json({ error: e.message, help: '/api/inspect' }, 400);
+
     throw e;
   }
 }
@@ -59,10 +62,12 @@ async function background(url: URL) {
 
   const id = url.searchParams.get('id');
   if (!id) throw new InputError('Give either title=<Wikipedia title>, or at=<lat>,<lon> and id=<candidate id>.');
+
   const at = parseAt(url.searchParams);
   const { candidates } = await gatherSurroundings(at, parseRadius(url.searchParams.get('radius')));
   const candidate = candidates.find((c) => c.id === id);
   if (!candidate) throw new InputError(`Nothing with id "${id}" near ${at.lat}, ${at.lon}.`);
+
   return enrich(candidate);
 }
 
@@ -113,7 +118,9 @@ export function parseAt(params: URLSearchParams): LatLon {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
     throw new InputError('Give a point as at=<lat>,<lon>, e.g. at=36.3715,-121.9018.');
   }
+
   if (Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new InputError(`${lat}, ${lon} isn't on the globe.`);
+
   return { lat, lon };
 }
 
@@ -136,8 +143,10 @@ export function parseNumber(params: URLSearchParams, name: string): number | und
 /** Meters, defaulting to 2 km and capped at Wikipedia's 10 km. */
 export function parseRadius(radius: string | null): number {
   if (radius == null || radius === '') return DEFAULT_RADIUS_M;
+
   const meters = Number(radius);
   if (!Number.isFinite(meters) || meters <= 0) throw new InputError(`radius=${radius} isn't a distance in meters.`);
+
   return Math.min(meters, MAX_RADIUS_M);
 }
 
