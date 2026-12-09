@@ -131,7 +131,8 @@ npm run check   # typecheck
 
 Layout: `server/` is the Cloudflare Worker (context gathering, scoring, prompts, Claude, TTS), `src/`
 is the browser app (narration loop, speech, GPS/simulator, settings), and `shared/` holds types
-and geo math used by both.
+and geo math used by both. The app's page is React (`src/App.tsx`), drawing the state of a `Trip`
+(`src/trip.ts`), which runs the narration loop and knows nothing of the page.
 
 ## Known limitations
 
