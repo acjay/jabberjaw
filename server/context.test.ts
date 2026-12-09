@@ -16,12 +16,14 @@ describe('parseNominatim', () => {
         country: 'United States',
       },
     });
+
     expect(place.road).toEqual({
       name: 'Lincoln Highway',
       ref: 'US 1',
       major: true,
       wikipedia: 'U.S. Route 1 in New Jersey',
     });
+
     expect(place.town).toBe('Edison');
     expect(place.line).toBe('Lincoln Highway, Edison, Middlesex County, New Jersey, United States');
   });
@@ -32,6 +34,7 @@ describe('parseNominatim', () => {
       type: 'residential',
       address: { road: 'Elm Street', town: 'Metuchen' },
     });
+
     expect(place.road?.major).toBe(false);
   });
 });
@@ -61,6 +64,7 @@ describe('parseGeosearch + mergeCandidates', () => {
     const merged = mergeCandidates({ line: '', town: 'Metuchen', county: 'Middlesex County', state: 'New Jersey' }, [
       ...articles,
     ]);
+
     const town = merged.find((c) => c.kind === 'town')!;
     expect(town.id).toBe('place:town:Metuchen');
     expect(town.articleBytes).toBe(90_000);

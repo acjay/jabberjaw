@@ -26,6 +26,7 @@ describe('scoreCandidates', () => {
       driving,
       noJitter,
     );
+
     expect(first.id).toBe('landmark');
   });
 
@@ -36,6 +37,7 @@ describe('scoreCandidates', () => {
       { ...driving, told },
       noJitter,
     );
+
     expect(first.id).toBe('other');
   });
 
@@ -46,6 +48,7 @@ describe('scoreCandidates', () => {
       walking,
       noJitter,
     );
+
     expect(first.id).toBe('corner building');
   });
 });
