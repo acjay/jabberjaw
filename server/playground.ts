@@ -23,6 +23,7 @@ import {
 } from './schemas.ts';
 import { scoreCandidates, TUNING } from './select.ts';
 import { tellStory } from './story.ts';
+import { synthesize, TTS_VOICES, ttsAvailable } from './tts.ts';
 
 const TAG = 'Try the steps';
 
@@ -195,8 +196,46 @@ const storyRoute = createRoute({
   },
 });
 
+const speechRoute = createRoute({
+  method: 'get',
+  path: '/api/playground/speech',
+  tags: [TAG],
+  summary: 'Hear some text in an OpenAI voice',
+  description:
+    'The same speech as `POST /api/tts`, with its inputs in the URL, so the playground can play it: the player ' +
+    'it shows for audio fetches the URL again, so each try asks OpenAI twice. Only when server speech is set up.',
+  request: {
+    query: z.object({
+      text: z.string().trim().min(1).max(4000).openapi({ example: 'Welcome to Jabberjaw!' }),
+      voice: z.enum(TTS_VOICES).default('ash'),
+    }),
+  },
+  responses: {
+    200: { description: 'The speech', content: { 'audio/mpeg': { schema: z.string().openapi({ format: 'binary' }) } } },
+    400: badRequest,
+    404: { description: "Server speech isn't set up", content: { 'application/json': { schema: ErrorSchema } } },
+    502: { description: 'OpenAI failed', content: { 'application/json': { schema: ErrorSchema } } },
+  },
+});
+
 /** The entry point: adds the playground routes to the app. */
 export function addPlaygroundRoutes(app: OpenAPIHono) {
+  app.openapi(speechRoute, async (context) => {
+    if (!ttsAvailable()) return context.json({ error: "Server speech isn't set up.", help: '/api/playground' }, 404);
+
+    const { text, voice } = context.req.valid('query');
+    const upstream = await synthesize(text, voice);
+    if (!upstream.ok || !upstream.body) {
+      console.error('[playground speech]', upstream.status, await upstream.text());
+      return context.json({ error: 'Speech failed.', help: '/api/playground' }, 502);
+    }
+
+    // Cacheable for a while, so the player's second fetch of this URL needn't ask OpenAI again.
+    return new Response(upstream.body, {
+      headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, max-age=600' },
+    });
+  });
+
   app.openapi(surroundingsRoute, async (context) => {
     const { at, radius } = context.req.valid('query');
     const started = Date.now();

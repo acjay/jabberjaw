@@ -8,7 +8,18 @@ import { env } from 'cloudflare:workers';
 export const ttsAvailable = () => !!env.OPENAI_API_KEY;
 
 /** The voices the app offers. An unknown one falls back to the first. */
-export const TTS_VOICES = ['ash', 'ballad', 'coral', 'sage', 'verse', 'alloy', 'echo', 'nova', 'onyx', 'shimmer'];
+export const TTS_VOICES: [string, ...string[]] = [
+  'ash',
+  'ballad',
+  'coral',
+  'sage',
+  'verse',
+  'alloy',
+  'echo',
+  'nova',
+  'onyx',
+  'shimmer',
+];
 
 /** How the voice should perform; gpt-4o-mini-tts takes acting directions. */
 const INSTRUCTIONS =

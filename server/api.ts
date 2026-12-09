@@ -133,7 +133,9 @@ api.openapi(
     path: '/api/tts',
     tags: [TAG],
     summary: 'Speak some text, via OpenAI',
-    description: 'Only when server speech is set up (see /api/config). Costs a little each time.',
+    description:
+      "Only when server speech is set up (see /api/config). Costs a little each time. The playground can't play " +
+      'this answer; to hear it there, use `GET /api/playground/speech`.',
     request: {
       body: {
         required: true,
