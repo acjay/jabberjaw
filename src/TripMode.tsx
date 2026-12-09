@@ -1,26 +1,56 @@
 /**
  * Live or Test, at the top of the page. Live follows the device's own location. Test tries the app
- * without going anywhere: at a spot you pick on a map, or along a simulated route. The switch is locked
- * while a trip is on: stop first, then switch.
+ * without going anywhere, on a map (TestMap.tsx):
+ *
+ * - **At a spot:** pick a place, and how you're passing it.
+ * - **On a trip,** with "Travel to a destination" checked: pick where it starts and ends, or a preset
+ *   trip. Start drives the route in simulated time, telling stories as it goes; "Preview the trip"
+ *   (TripPlanner.tsx) lists the stories it would tell, and when, without taking it.
+ *
+ * The switch and the trip's ends are locked while a trip is on: stop first, then change them.
  */
-import { ROUTES } from './routes.ts';
+import { useEffect, useState } from 'react';
+import { CircleMarker } from 'react-leaflet';
+import type { Route } from '../shared/types.ts';
+import type { Fix } from './location.ts';
+import { fetchRoute } from './route-client.ts';
+import { presetSettings, ROUTES } from './routes.ts';
 import { settingSetter } from './setting.ts';
-import { SpotPicker } from './SpotPicker.tsx';
 import type { Settings } from './store.ts';
+import { TestMap } from './TestMap.tsx';
+import { type PlannedStory, StoryLayers, TripPlanner } from './TripPlanner.tsx';
 
 type TripModeProps = {
   settings: Settings;
 
   /** Whether a trip is on, which locks the switch. */
   running: boolean;
+
+  /** Where the traveler is, while a trip is on. */
+  position?: Fix;
   onChange: (changes: Partial<Settings>) => void;
 };
 
-export function TripMode({ settings, running, onChange }: TripModeProps) {
+export function TripMode({ settings, running, position, onChange }: TripModeProps) {
   const set = settingSetter(onChange);
   const live = settings.source === 'gps';
-  const isRoute = ROUTES.some((route) => route.id === settings.source);
+  const trip = settings.testSource === 'trip';
   const locked = running ? 'Stop the trip to switch' : undefined;
+  const { route, problem } = useTripRoute(settings, !live && trip);
+  const [stories, setStories] = useState<PlannedStory[]>([]);
+  const [selected, setSelected] = useState<number>();
+  const preset = ROUTES.find(
+    (candidate) =>
+      presetSettings(candidate).tripFrom === settings.tripFrom && presetSettings(candidate).tripTo === settings.tripTo,
+  );
+
+  // A new route's preview starts empty.
+  useEffect(() => {
+    setStories([]);
+    setSelected(undefined);
+  }, [route]);
+
+  const switchTest = (source: 'spot' | 'trip') => onChange({ source, testSource: source });
 
   return (
     <section className="trip-mode">
@@ -49,36 +79,131 @@ export function TripMode({ settings, running, onChange }: TripModeProps) {
         Follows your device's location as you travel.
       </p>
 
-      <form id="test-mode" className="settings" hidden={live} onSubmit={(event) => event.preventDefault()}>
-        <label>
-          Try it
-          <select
-            name="source"
-            value={live ? settings.testSource : settings.source}
-            disabled={running}
-            onChange={(event) => onChange({ source: event.target.value, testSource: event.target.value })}
+      {!live && (
+        <form id="test-mode" className="settings" onSubmit={(event) => event.preventDefault()}>
+          <label className="check">
+            <input
+              type="checkbox"
+              name="destination"
+              checked={trip}
+              disabled={running}
+              title={locked}
+              onChange={(event) => switchTest(event.target.checked ? 'trip' : 'spot')}
+            />
+            Travel to a destination
+          </label>
+          <p className="mode-hint">
+            {trip
+              ? 'Click the map to set where the trip starts (A) and ends (B), or pick a preset. Start drives it in simulated time.'
+              : 'Click the map to pick a spot, and how you’re passing it. Check the box above to take a trip instead.'}
+          </p>
+          {trip && (
+            <div className="trip-options">
+              <label>
+                Preset
+                <select
+                  name="preset"
+                  value={preset?.id ?? ''}
+                  disabled={running}
+                  onChange={(event) => {
+                    const chosen = ROUTES.find((candidate) => candidate.id === event.target.value);
+                    if (chosen) onChange(presetSettings(chosen));
+                  }}
+                >
+                  <option value="">Choose…</option>
+                  {ROUTES.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {candidate.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Traveling by
+                <select name="tripMode" value={settings.tripMode} disabled={running} onChange={set('tripMode')}>
+                  <option value="driving">Car</option>
+                  <option value="walking">Foot</option>
+                </select>
+              </label>
+              <label>
+                Simulation speed
+                <select name="simSpeedup" value={settings.simSpeedup} onChange={set('simSpeedup', Number)}>
+                  <option value="1">1× (real time)</option>
+                  <option value="4">4×</option>
+                  <option value="15">15×</option>
+                </select>
+              </label>
+            </div>
+          )}
+          <TestMap
+            settings={settings}
+            onChange={running ? () => {} : onChange}
+            ends={route && { from: route.points[0], to: route.points[route.points.length - 1] }}
           >
-            <option value="spot">At a spot I pick</option>
-            {ROUTES.map((route) => (
-              <option key={route.id} value={route.id}>
-                {`Simulated ${route.name.charAt(0).toLowerCase()}${route.name.slice(1)}`}
-              </option>
-            ))}
-          </select>
-        </label>
-        {settings.source === 'spot' && <SpotPicker settings={settings} onChange={onChange} />}
-        <label data-sim hidden={!isRoute}>
-          Simulation speed
-          <select name="simSpeedup" value={settings.simSpeedup} onChange={set('simSpeedup', Number)}>
-            <option value="1">1× (real time)</option>
-            <option value="4">4×</option>
-            <option value="15">15×</option>
-          </select>
-        </label>
-        <p className="mode-hint">
-          Or <a href="/trip">preview a whole trip</a>: the stories along a route, and when they'd be told.
-        </p>
-      </form>
+            {trip && route && (
+              <StoryLayers route={route} stories={stories} selected={selected} onSelect={setSelected} />
+            )}
+            {position && running && (
+              <CircleMarker
+                center={[position.lat, position.lon]}
+                radius={8}
+                pathOptions={{ color: '#14161a', weight: 3, fillColor: '#4ba3f2', fillOpacity: 1 }}
+                interactive={false}
+              />
+            )}
+          </TestMap>
+          {trip && <p className="spot-summary">{describeTrip(settings, route, problem)}</p>}
+        </form>
+      )}
+
+      {!live && trip && (
+        <TripPlanner
+          settings={settings}
+          route={route}
+          stories={stories}
+          setStories={setStories}
+          selected={selected}
+          onSelect={setSelected}
+        />
+      )}
     </section>
   );
+}
+
+/** The route between the trip's two ends, found again whenever either end or the way of traveling changes. */
+function useTripRoute(settings: Settings, wanted: boolean) {
+  const [route, setRoute] = useState<Route>();
+  const [problem, setProblem] = useState<string>();
+  const { tripFrom, tripTo, tripMode } = settings;
+
+  useEffect(() => {
+    setRoute(undefined);
+    setProblem(undefined);
+    if (!wanted || !tripFrom.trim() || !tripTo.trim()) return;
+
+    const controller = new AbortController();
+    fetchRoute(tripFrom, tripTo, tripMode, controller.signal)
+      .then(setRoute)
+      .catch((error) => {
+        if (!controller.signal.aborted) setProblem(error instanceof Error ? error.message : String(error));
+      });
+    return () => controller.abort();
+  }, [wanted, tripFrom, tripTo, tripMode]);
+
+  return { route, problem };
+}
+
+/** The trip, in words, under the map. */
+function describeTrip(settings: Settings, route: Route | undefined, problem: string | undefined): string {
+  if (!settings.tripFrom.trim()) return 'Click the map, and choose "Start here".';
+
+  if (!settings.tripTo.trim()) return 'Now click where it ends, and choose "End here".';
+
+  if (problem) return problem;
+
+  if (!route) return 'Finding the route…';
+
+  const miles = route.distanceM / 1609.34;
+  const minutes = Math.max(1, Math.round(route.durationS / 60));
+  return `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} miles ${route.mode === 'driving' ? 'by car' : 'on foot'}, about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
 }

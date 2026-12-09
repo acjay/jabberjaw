@@ -1,16 +1,23 @@
 /**
- * Picking a spot to try the app at, on a map. Click (or tap) anywhere, and a menu asks how you're
- * passing it: walking, or driving through town or on the highway, and which way. The choice goes
- * into the settings as the spot's coordinates, mode, speed and heading; Start then tells stories
- * there. A search box moves the map to a place by name, and opens the menu there.
+ * Test mode's map, for picking where to try the app. Click (or tap) anywhere, and a menu opens there.
+ *
+ * - **At a spot:** the menu asks how you're passing it: walking, or driving through town or on the
+ *   highway, and which way. The choice goes into the settings as the spot's coordinates, mode, speed
+ *   and heading; Start then tells stories there.
+ * - **On a trip:** the menu asks whether the trip starts or ends there. The two ends are marked A
+ *   and B, and the caller draws the route and its stories over the map, as `children`.
+ *
+ * A search box moves the map to a place by name, and opens the menu there.
  *
  * The map is Leaflet, with OpenStreetMap's tiles (https://operations.osmfoundation.org/policies/tiles/),
  * fetched by the browser as the map moves.
  */
 import 'leaflet/dist/leaflet.css';
 import { DomEvent, divIcon, type LatLng, latLng, type Popup as LeafletPopup } from 'leaflet';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import type { LatLon } from '../shared/geo.ts';
+import { formatPoint } from './routes.ts';
 import { findSpot, parseCoordinates } from './spot.ts';
 import type { Settings, SpotSpeed } from './store.ts';
 
@@ -50,13 +57,22 @@ const DIRECTION_NAMES: Record<number, string> = {
   315: 'northwest',
 };
 
-type SpotPickerProps = {
+type TestMapProps = {
   settings: Settings;
   onChange: (changes: Partial<Settings>) => void;
+
+  /** Where a trip's ends are, once its route is found; until then, they're read from the settings. */
+  ends?: { from?: LatLon; to?: LatLon };
+
+  /** More to draw on the map: a trip's route and stories, and where the traveler is. */
+  children?: ReactNode;
 };
 
-export function SpotPicker({ settings, onChange }: SpotPickerProps) {
-  const picked = parseCoordinates(settings.spot);
+export function TestMap({ settings, onChange, ends, children }: TestMapProps) {
+  const trip = settings.testSource === 'trip';
+  const picked = parseCoordinates(trip ? settings.tripFrom : settings.spot);
+  const from = ends?.from ?? parseCoordinates(settings.tripFrom);
+  const to = ends?.to ?? parseCoordinates(settings.tripTo);
   const [menuAt, setMenuAt] = useState<LatLng>();
   const popup = useRef<LeafletPopup>(null);
 
@@ -64,8 +80,12 @@ export function SpotPicker({ settings, onChange }: SpotPickerProps) {
   const [found, setFound] = useState<LatLng>();
 
   const pick = (at: LatLng, changes: Pick<Settings, 'spotMode' | 'spotHeading'> & Partial<Settings>) => {
-    const wrapped = at.wrap();
-    onChange({ spot: `${wrapped.lat.toFixed(5)}, ${wrapped.lng.toFixed(5)}`, ...changes });
+    onChange({ spot: pointText(at), ...changes });
+    setMenuAt(undefined);
+  };
+
+  const pickEnd = (at: LatLng, end: 'tripFrom' | 'tripTo') => {
+    onChange({ [end]: pointText(at) });
     setMenuAt(undefined);
   };
 
@@ -90,7 +110,12 @@ export function SpotPicker({ settings, onChange }: SpotPickerProps) {
         />
         <OpenMenuOnClick onClick={setMenuAt} />
         <FlyTo target={found} />
-        {picked && <Marker position={latLng(picked.lat, picked.lon)} icon={spotIcon(settings)} interactive={false} />}
+        {!trip && picked && (
+          <Marker position={latLng(picked.lat, picked.lon)} icon={spotIcon(settings)} interactive={false} />
+        )}
+        {trip && from && <Marker position={latLng(from.lat, from.lon)} icon={endIcon('A')} interactive={false} />}
+        {trip && to && <Marker position={latLng(to.lat, to.lon)} icon={endIcon('B')} interactive={false} />}
+        {children}
         {menuAt && (
           <Popup
             ref={popup}
@@ -103,23 +128,34 @@ export function SpotPicker({ settings, onChange }: SpotPickerProps) {
               remove: () => setMenuAt(undefined),
             }}
           >
-            <PickMenu
-              key={menuAt.toString()}
-              // Each step is a different size: refit the popup, and pan so all of it shows.
-              onStep={() => popup.current?.update()}
-              onWalk={() => pick(menuAt, { spotMode: 'walking', spotHeading: '' })}
-              onDrive={(speed, heading) =>
-                pick(menuAt, {
-                  spotMode: 'driving',
-                  spotSpeed: speed,
-                  spotHeading: heading == null ? '' : String(heading),
-                })
-              }
-            />
+            {trip ? (
+              <div className="pick-menu">
+                <button type="button" onClick={() => pickEnd(menuAt, 'tripFrom')}>
+                  Start here
+                </button>
+                <button type="button" onClick={() => pickEnd(menuAt, 'tripTo')}>
+                  End here
+                </button>
+              </div>
+            ) : (
+              <PickMenu
+                key={menuAt.toString()}
+                // Each step is a different size: refit the popup, and pan so all of it shows.
+                onStep={() => popup.current?.update()}
+                onWalk={() => pick(menuAt, { spotMode: 'walking', spotHeading: '' })}
+                onDrive={(speed, heading) =>
+                  pick(menuAt, {
+                    spotMode: 'driving',
+                    spotSpeed: speed,
+                    spotHeading: heading == null ? '' : String(heading),
+                  })
+                }
+              />
+            )}
           </Popup>
         )}
       </MapContainer>
-      <p className="spot-summary">{describeSpot(settings)}</p>
+      {!trip && <p className="spot-summary">{describeSpot(settings)}</p>}
     </div>
   );
 }
@@ -234,6 +270,17 @@ function FlyTo({ target }: { target?: LatLng }) {
   }, [map, target]);
 
   return null;
+}
+
+/** A point's coordinates, as they go into the settings. */
+function pointText(at: LatLng): string {
+  const wrapped = at.wrap();
+  return formatPoint(wrapped.lat, wrapped.lng);
+}
+
+/** A trip's start (A) or end (B). */
+function endIcon(letter: 'A' | 'B') {
+  return divIcon({ className: '', html: `<span class="trip-end">${letter}</span>`, iconSize: [26, 26] });
 }
 
 /** The picked spot's marker: an arrow pointing the way the driver's heading, or a dot. */

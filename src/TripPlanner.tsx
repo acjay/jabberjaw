@@ -1,22 +1,22 @@
 /**
- * The trip preview (/trip): pick where a trip starts and ends, and see the stories the app would
- * tell along the way, and when, without taking it. The route comes from /api/route; `planTrip`
- * (trip-plan.ts) travels it on paper, asking at each moment what the app would tell there.
+ * Previewing a Test trip: the stories the app would tell along its route, and when, without taking
+ * it. `planTrip` (trip-plan.ts) travels the route on paper, asking at each moment what the app
+ * would tell there. Test mode's panel (TripMode.tsx) finds the route and holds what's planned, and
+ * draws it twice: `TripPlanner` lists it, and `StoryLayers` draws it on the map.
  *
  * It can ask for subjects only, which is free and quick, or for the full stories, which asks
  * Claude once a story. Full stories can be told in several versions, each by its own model and
  * effort, to compare them: each story shows its versions as tabs, with what each cost, and more can
- * be added to a story afterwards. The inputs go into the page's address, so a preview can be shared
- * or bookmarked, and run again later.
+ * be added to a story afterwards. The trip and these choices go into the page's address, so a
+ * preview can be shared or bookmarked, and run again later.
  */
-import 'leaflet/dist/leaflet.css';
 import { divIcon, latLngBounds } from 'leaflet';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet';
+import { CircleMarker, Marker, Polyline, useMap } from 'react-leaflet';
 import { bearingDeg, compassWord, distanceM, type LatLon } from '../shared/geo.ts';
 import { describeConfig, type Effort, EFFORTS, STORY_MODELS } from '../shared/models.ts';
-import type { Capabilities, Route, RouteStep, StoryLength, TravelMode } from '../shared/types.ts';
-import { findSpot } from './spot.ts';
+import type { Capabilities, Route, RouteStep } from '../shared/types.ts';
+import type { Settings } from './store.ts';
 import { DEFAULT_PLAN, lineBetween, type PlannedStory as Planned, planTrip } from './trip-plan.ts';
 import {
   costByConfig,
@@ -28,52 +28,34 @@ import {
   type VersionedTelling,
 } from './trip-tellers.ts';
 
-type PlannedStory = Planned & VersionedTelling;
+export type PlannedStory = Planned & VersionedTelling;
 
 /** The most versions of each story to ask for at once. */
 const MAX_VERSIONS = 4;
 
+/** How to preview: what the trip itself doesn't say. Story length, style notes and the gap come from the settings. */
 type Inputs = {
-  from: string;
-  to: string;
-  mode: TravelMode;
-  length: StoryLength;
-
   /** Subjects only (free), or the full stories (asks Claude). */
   tell: 'subjects' | 'stories';
   maxStories: number;
   wordsPerMinute: number;
-  gapS: number;
-  styleNotes: string;
 
   /** The models and efforts to tell full stories with, e.g. "claude-opus-5-5:low,claude-sonnet-5-5:low". */
   versions: string;
 };
 
 const DEFAULT_INPUTS: Inputs = {
-  from: '',
-  to: '',
-  mode: 'driving',
-  length: 'short',
   tell: 'subjects',
   maxStories: DEFAULT_PLAN.maxStories,
   wordsPerMinute: DEFAULT_PLAN.wordsPerMinute,
-  gapS: DEFAULT_PLAN.gapS,
-  styleNotes: '',
   versions: '',
 };
 
 /** The inputs in the page's address, under these names; any left out take their defaults. */
 const PARAMETERS: Record<keyof Inputs, string> = {
-  from: 'from',
-  to: 'to',
-  mode: 'mode',
-  length: 'length',
   tell: 'tell',
   maxStories: 'max',
   wordsPerMinute: 'wpm',
-  gapS: 'gap',
-  styleNotes: 'notes',
   versions: 'versions',
 };
 
@@ -105,8 +87,9 @@ function inputsFromAddress(): Inputs {
   return inputs as Inputs;
 }
 
-function saveToAddress(inputs: Inputs) {
-  const query = new URLSearchParams();
+/** Puts the trip, and how it was previewed, in the address: main.tsx reads the trip back. */
+function saveToAddress(inputs: Inputs, settings: Settings) {
+  const query = new URLSearchParams({ from: settings.tripFrom, to: settings.tripTo, mode: settings.tripMode });
   for (const [key, name] of Object.entries(PARAMETERS)) {
     const value = inputs[key as keyof Inputs];
     if (value !== DEFAULT_INPUTS[key as keyof Inputs]) query.set(name, String(value));
@@ -115,22 +98,38 @@ function saveToAddress(inputs: Inputs) {
   history.replaceState(null, '', `?${query}`);
 }
 
-export function TripPreview() {
+type TripPlannerProps = {
+  settings: Settings;
+
+  /** The trip's route, once found. */
+  route?: Route;
+  stories: PlannedStory[];
+  setStories: (update: (current: PlannedStory[]) => PlannedStory[]) => void;
+  selected?: number;
+  onSelect: (number?: number) => void;
+};
+
+/** The preview's choices, and what it planned: a summary, and a timeline of the stories and turns. */
+export function TripPlanner({ settings, route, stories, setStories, selected, onSelect }: TripPlannerProps) {
   const [inputs, setInputs] = useState(inputsFromAddress);
-  const [route, setRoute] = useState<Route>();
-  const [stories, setStories] = useState<PlannedStory[]>([]);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [planning, setPlanning] = useState(false);
-  const [selected, setSelected] = useState<number>();
   const abort = useRef<AbortController>(undefined);
   const [defaultConfig, setDefaultConfig] = useState(USUAL_CONFIG);
   const configs = parseVersions(inputs.versions, defaultConfig);
 
   const set = <Key extends keyof Inputs>(key: Key, value: Inputs[Key]) => setInputs({ ...inputs, [key]: value });
 
-  // Stop asking for stories when the page goes away.
-  useEffect(() => () => abort.current?.abort(), []);
+  // Stop asking for stories when the route changes, or the panel goes away.
+  useEffect(() => {
+    setStatus('');
+    setError('');
+    return () => {
+      abort.current?.abort();
+      setPlanning(false);
+    };
+  }, [route]);
 
   // The deployment's own model and effort, for the first version when the address names none.
   useEffect(() => {
@@ -143,7 +142,7 @@ export function TripPreview() {
       .catch(() => {});
   }, []);
 
-  const tellerOptions = { mode: inputs.mode, length: inputs.length, styleNotes: inputs.styleNotes };
+  const tellerOptions = { mode: settings.tripMode, length: settings.length, styleNotes: settings.styleNotes };
 
   /** Tells one more version of a planned story, and adds it to the story's tabs. */
   async function addVersion(number: number, config: StoryConfig) {
@@ -165,7 +164,9 @@ export function TripPreview() {
   }
 
   function download() {
-    const preview = { inputs, distanceM: route?.distanceM, durationS: route?.durationS, stories };
+    const trip = { from: settings.tripFrom, to: settings.tripTo, mode: settings.tripMode };
+    const story = { length: settings.length, styleNotes: settings.styleNotes, gapS: settings.gap };
+    const preview = { trip, story, inputs, distanceM: route?.distanceM, durationS: route?.durationS, stories };
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([JSON.stringify(preview, null, 2)], { type: 'application/json' }));
     link.download = 'trip-preview.json';
@@ -175,37 +176,22 @@ export function TripPreview() {
 
   async function plan(event: FormEvent) {
     event.preventDefault();
+    if (!route) return;
+
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
-    saveToAddress(inputs);
-    setRoute(undefined);
-    setStories([]);
-    setSelected(undefined);
+    saveToAddress(inputs, settings);
+    setStories(() => []);
+    onSelect(undefined);
     setError('');
     setPlanning(true);
 
     try {
-      setStatus('Finding the start and the end…');
-      const from = await findSpot(inputs.from);
-      const to = await findSpot(inputs.to);
-
-      setStatus('Finding the route…');
-      const query = new URLSearchParams({
-        from: `${from.lat},${from.lon}`,
-        to: `${to.lat},${to.lon}`,
-        mode: inputs.mode,
-      });
-      const response = await fetch(`/api/route?${query}`, { signal: controller.signal });
-      const found = await response.json();
-      if (!response.ok) throw new Error(found.error ?? `The server said ${response.status}.`);
-
-      setRoute(found);
-
       const tellAt = inputs.tell === 'stories' ? fullStories(tellerOptions, configs) : subjectsOnly(tellerOptions);
-      const options = { ...DEFAULT_PLAN, ...inputs };
+      const options = { ...DEFAULT_PLAN, ...inputs, length: settings.length, gapS: settings.gap };
       setStatus(`Asking for story 1, of up to ${inputs.maxStories}…`);
-      for await (const story of planTrip(found, options, tellAt, controller.signal)) {
+      for await (const story of planTrip(route, options, tellAt, controller.signal)) {
         // Added to what's there, so a version added to an earlier story meanwhile isn't lost.
         setStories((current) => [...current, story]);
         setStatus(`Asking for story ${story.number + 1}, of up to ${inputs.maxStories}…`);
@@ -228,50 +214,15 @@ export function TripPreview() {
   }
 
   return (
-    <>
-      <header>
-        <h1>Preview a trip</h1>
-        <a href="/">Jabberjaw</a>
-      </header>
+    <section className="trip-planner">
+      <h2>Preview the stories</h2>
       <p className="mode-hint">
-        The stories the app would tell along a route, and when, without taking it. The timing is rough: the router's
-        speeds without traffic, and an even speaking pace.
+        The stories the app would tell along the route, and when, without taking it. The timing is rough: the router's
+        speeds without traffic, and an even speaking pace. Story length, style notes and the pause between stories come
+        from Settings.
       </p>
 
       <form className="settings trip-form" onSubmit={plan}>
-        <label>
-          From
-          <input
-            value={inputs.from}
-            required
-            placeholder="A place, or coordinates"
-            onChange={(event) => set('from', event.target.value)}
-          />
-        </label>
-        <label>
-          To
-          <input
-            value={inputs.to}
-            required
-            placeholder="A place, or coordinates"
-            onChange={(event) => set('to', event.target.value)}
-          />
-        </label>
-        <label>
-          Traveling by
-          <select value={inputs.mode} onChange={(event) => set('mode', event.target.value as TravelMode)}>
-            <option value="driving">Car</option>
-            <option value="walking">Foot</option>
-          </select>
-        </label>
-        <label>
-          Story length
-          <select value={inputs.length} onChange={(event) => set('length', event.target.value as StoryLength)}>
-            <option value="short">Short</option>
-            <option value="medium">Medium</option>
-            <option value="long">Long</option>
-          </select>
-        </label>
         <label className="wide">
           Show
           <select value={inputs.tell} onChange={(event) => set('tell', event.target.value as Inputs['tell'])}>
@@ -297,24 +248,6 @@ export function TripPreview() {
             max={300}
             value={inputs.wordsPerMinute}
             onChange={(event) => set('wordsPerMinute', Number(event.target.value))}
-          />
-        </label>
-        <label>
-          Seconds between stories
-          <input
-            type="number"
-            min={0}
-            max={600}
-            value={inputs.gapS}
-            onChange={(event) => set('gapS', Number(event.target.value))}
-          />
-        </label>
-        <label className="wide" hidden={inputs.tell !== 'stories'}>
-          Style notes
-          <input
-            value={inputs.styleNotes}
-            placeholder="e.g. more humor"
-            onChange={(event) => set('styleNotes', event.target.value)}
           />
         </label>
         <fieldset className="wide trip-versions" hidden={inputs.tell !== 'stories'}>
@@ -353,7 +286,7 @@ export function TripPreview() {
           </p>
         </fieldset>
         <div className="controls wide">
-          <button className="primary" disabled={planning}>
+          <button className="primary" disabled={planning || !route}>
             Preview the trip
           </button>
           {planning && (
@@ -367,27 +300,22 @@ export function TripPreview() {
       {status && <p className="mode-hint">{status}</p>}
       {error && <p className="error">{error}</p>}
 
-      {route && (
+      {route && stories.length > 0 && (
         <>
           <Summary route={route} stories={stories} />
-          {stories.length > 0 && (
-            <button type="button" className="link" onClick={download}>
-              Download this preview as JSON
-            </button>
-          )}
-          <div className="trip-layout">
-            <TripMap route={route} stories={stories} selected={selected} onSelect={setSelected} />
-            <Timeline
-              route={route}
-              stories={stories}
-              selected={selected}
-              onSelect={setSelected}
-              onAddVersion={inputs.tell === 'stories' ? addVersion : undefined}
-            />
-          </div>
+          <button type="button" className="link" onClick={download}>
+            Download this preview as JSON
+          </button>
+          <Timeline
+            route={route}
+            stories={stories}
+            selected={selected}
+            onSelect={onSelect}
+            onAddVersion={inputs.tell === 'stories' ? addVersion : undefined}
+          />
         </>
       )}
-    </>
+    </section>
   );
 }
 
@@ -455,13 +383,10 @@ type ViewProps = {
 
 const toLeaflet = (points: LatLon[]) => points.map(({ lat, lon }) => [lat, lon] as [number, number]);
 
-function TripMap({ route, stories, selected, onSelect }: ViewProps) {
+/** The route on Test mode's map, with each planned story's stretch, a line to its subject, and its number. */
+export function StoryLayers({ route, stories, selected, onSelect }: ViewProps) {
   return (
-    <MapContainer className="trip-map" center={[route.points[0].lat, route.points[0].lon]} zoom={12}>
-      <TileLayer
-        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-      />
+    <>
       <FitRoute route={route} />
       <FocusStory route={route} story={stories.find((story) => story.number === selected)} />
       <Polyline positions={toLeaflet(route.points)} pathOptions={{ color: '#9a9ca3', weight: 4, opacity: 0.8 }} />
@@ -503,7 +428,7 @@ function TripMap({ route, stories, selected, onSelect }: ViewProps) {
             </span>
           );
         })}
-    </MapContainer>
+    </>
   );
 }
 
@@ -511,6 +436,8 @@ function TripMap({ route, stories, selected, onSelect }: ViewProps) {
 function FitRoute({ route }: { route: Route }) {
   const map = useMap();
   useEffect(() => {
+    // The map may have changed size since it was drawn, as the panel around it filled in.
+    map.invalidateSize();
     map.fitBounds(latLngBounds(toLeaflet(route.points)), { padding: [20, 20] });
   }, [map, route]);
 

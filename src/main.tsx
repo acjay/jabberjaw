@@ -5,7 +5,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
-import { ROUTES } from './routes.ts';
+import { presetSettings, ROUTES } from './routes.ts';
 import { loadSettings, type Settings } from './store.ts';
 import { Trip } from './trip.ts';
 
@@ -17,9 +17,19 @@ function startingSettings(): Settings {
   const settings = loadSettings();
   const query = new URLSearchParams(location.search);
 
-  // ?sim=<route id> picks a simulated route, handy for sharing a demo link.
-  const sim = query.get('sim');
-  if (sim && ROUTES.some((route) => route.id === sim)) Object.assign(settings, { source: sim, testSource: sim });
+  // ?sim=<preset id> takes a preset trip, handy for sharing a demo link.
+  const preset = ROUTES.find((route) => route.id === query.get('sim'));
+  if (preset) Object.assign(settings, presetSettings(preset));
+
+  // ?from=<place>&to=<place> takes a trip between them, by &mode=driving or walking. A trip
+  // preview's address has these, and the preview's own choices, which TripPlanner reads.
+  const from = query.get('from');
+  const to = query.get('to');
+  const tripMode = query.get('mode');
+  if (from && to) {
+    Object.assign(settings, { source: 'trip', testSource: 'trip', tripFrom: from, tripTo: to });
+    if (tripMode === 'walking' || tripMode === 'driving') settings.tripMode = tripMode;
+  }
 
   // ?at=<place or coordinates> tries the app at a spot, and &mode=walking or driving sets the trip.
   const at = query.get('at');
