@@ -8,6 +8,8 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   plugins: [react(), cloudflare()],
 
-  // Two pages: the app, and the "Read it aloud" page that /api/playground links to.
-  environments: { client: { build: { rollupOptions: { input: { app: 'index.html', listen: 'listen.html' } } } } },
+  // Three pages: the app, the "Read it aloud" page that /api/playground links to, and the trip preview.
+  environments: {
+    client: { build: { rollupOptions: { input: { app: 'index.html', listen: 'listen.html', trip: 'trip.html' } } } },
+  },
 });

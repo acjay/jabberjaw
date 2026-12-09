@@ -75,6 +75,9 @@ export function TripMode({ settings, running, onChange }: TripModeProps) {
             <option value="15">15×</option>
           </select>
         </label>
+        <p className="mode-hint">
+          Or <a href="/trip">preview a whole trip</a>: the stories along a route, and when they'd be told.
+        </p>
       </form>
     </section>
   );
