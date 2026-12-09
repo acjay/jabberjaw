@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeCandidates, parseGeosearch, parseNominatim } from './context.ts';
+import { mergeCandidates, parseGeosearch, parseNominatim, parseSearch } from './context.ts';
 
 describe('parseNominatim', () => {
   it('reads the road, town and county, and recognizes a major road with a Wikipedia tag', () => {
@@ -71,5 +71,29 @@ describe('parseGeosearch + mergeCandidates', () => {
     expect(town.wikiTitles).toEqual(['Metuchen, New Jersey']);
     expect(merged.filter((candidate) => candidate.name.startsWith('Metuchen, New Jersey'))).toHaveLength(0);
     expect(merged.map((candidate) => candidate.kind)).toEqual(['town', 'county', 'state', 'wikipedia']);
+  });
+});
+
+describe('parseSearch', () => {
+  it('takes the first result, with a short label', () => {
+    const spot = parseSearch([
+      {
+        lat: '36.3715',
+        lon: '-121.9018',
+        name: 'Bixby Creek Bridge',
+        display_name: 'Bixby Creek Bridge, Cabrillo Highway, Monterey County, California, 93923, United States',
+      },
+      { lat: '0', lon: '0', display_name: 'Somewhere else' },
+    ]);
+
+    expect(spot).toEqual({
+      lat: 36.3715,
+      lon: -121.9018,
+      label: 'Bixby Creek Bridge, Cabrillo Highway, Monterey County',
+    });
+  });
+
+  it('finds nothing in an empty result', () => {
+    expect(parseSearch([])).toBeUndefined();
   });
 });

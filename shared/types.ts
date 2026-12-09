@@ -72,3 +72,9 @@ export type StoryEvent =
   | { type: 'text'; delta: string }
   | { type: 'done' }
   | { type: 'error'; message: string };
+
+/** A place picked to try the app at, without going there. */
+export type Spot = LatLon & {
+  /** What it's called, e.g. "Bixby Creek Bridge, Cabrillo Highway, Monterey County". */
+  label: string;
+};

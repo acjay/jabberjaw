@@ -1,6 +1,6 @@
 /**
- * Where the traveler is: real GPS, or a simulated trip. Both are LocationSources, so the rest of
- * the app doesn't know which one it has.
+ * Where the traveler is: real GPS, a simulated trip, or a spot you choose. All are
+ * LocationSources, so the rest of the app doesn't know which one it has.
  */
 import { bearingDeg, distanceM, lerp, type LatLon } from '../shared/geo.ts';
 import type { SimRoute } from './routes.ts';
@@ -115,6 +115,33 @@ export class SimSource implements LocationSource {
       });
     };
 
+    tick();
+    this.timer = window.setInterval(tick, 1000);
+  }
+
+  stop() {
+    clearInterval(this.timer);
+  }
+}
+
+/**
+ * Stays at one spot, as if passing it: for trying the app somewhere without going there. With a
+ * heading, the scoring favors what's ahead, as it would for a real traveler.
+ */
+export class SpotSource implements LocationSource {
+  private timer?: number;
+
+  constructor(
+    private spot: LatLon,
+    private mode: 'driving' | 'walking',
+    private heading?: number,
+  ) {}
+
+  start(onFix: (fix: Fix) => void) {
+    // A typical speed for the mode, so the scoring treats it as that kind of trip.
+    const speed = this.mode === 'walking' ? 1.4 : 25;
+    const tick = () =>
+      onFix({ lat: this.spot.lat, lon: this.spot.lon, heading: this.heading, speed, accuracy: 5, time: Date.now() });
     tick();
     this.timer = window.setInterval(tick, 1000);
   }
