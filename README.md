@@ -122,6 +122,23 @@ edit one to try another place, or keep it as a link:
 - `/api/playground/speech?text=Welcome to Jabberjaw!&voice=ash`: some text in an OpenAI voice, which
   the playground can play (it can't play `POST /api/tts`'s answer). Asks OpenAI twice each try.
 
+### Previewing a trip
+
+`/trip`, linked from Test mode, previews a whole trip without taking it: pick where it starts and
+ends, and it shows the stories the app would tell along the way, and when, on a map and a
+timeline. It gets the route from `/api/route` (the OpenStreetMap community's free router), then
+travels it on paper (`src/trip-plan.ts`): at each moment it asks what the app would tell there,
+times the story by its words at a speaking pace, and moves on to where the traveler would be when
+it ends, plus the pause between stories.
+
+- **Subjects only** is free and quick: it asks the scores step which subject would be picked, and
+  times each story by its length's target words.
+- **Full stories** asks Claude once a story, as the app would, and times each by its real words.
+
+The timing is rough on purpose: the router's speeds without traffic, a few seconds for each story to
+start, and an even speaking pace. The inputs go in the page's address, so a preview can be shared
+or run again later, e.g. `/trip?from=Metuchen, NJ&to=New Brunswick, NJ`.
+
 ## Development
 
 ```bash
