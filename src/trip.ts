@@ -203,6 +203,9 @@ export class Trip {
   }
 
   private travelMode(): TravelMode {
+    // At a spot, the map's choice of walking or driving is the mode.
+    if (this.settings.source === 'spot') return this.settings.spotMode;
+
     if (this.settings.mode !== 'auto') return this.settings.mode;
 
     // Driving if we've gone faster than a brisk jog at any point in the last minute.
@@ -232,7 +235,7 @@ export class Trip {
 
     this.update({ spotLabel: spot.label });
     const heading = this.settings.spotHeading === '' ? undefined : Number(this.settings.spotHeading);
-    return new SpotSource(spot, this.settings.mode === 'walking' ? 'walking' : 'driving', heading);
+    return new SpotSource(spot, this.settings.spotMode, heading, this.settings.spotSpeed);
   }
 
   private onFix = (next: Fix) => {

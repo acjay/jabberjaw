@@ -4,6 +4,7 @@
  */
 import { bearingDeg, distanceM, lerp, type LatLon } from '../shared/geo.ts';
 import type { SimRoute } from './routes.ts';
+import type { SpotSpeed } from './store.ts';
 
 /** One position report. */
 export type Fix = LatLon & {
@@ -124,9 +125,13 @@ export class SimSource implements LocationSource {
   }
 }
 
+/** Meters a second: a walk, and about 25 and 65 mph. */
+export const SPOT_SPEEDS = { walking: 1.4, city: 11, highway: 29 };
+
 /**
  * Stays at one spot, as if passing it: for trying the app somewhere without going there. With a
- * heading, the scoring favors what's ahead, as it would for a real traveler.
+ * heading, the scoring favors what's ahead, as it would for a real traveler; a faster driver's
+ * stories reach farther.
  */
 export class SpotSource implements LocationSource {
   private timer?: number;
@@ -135,11 +140,12 @@ export class SpotSource implements LocationSource {
     private spot: LatLon,
     private mode: 'driving' | 'walking',
     private heading?: number,
+    private driveSpeed: SpotSpeed = 'highway',
   ) {}
 
   start(onFix: (fix: Fix) => void) {
-    // A typical speed for the mode, so the scoring treats it as that kind of trip.
-    const speed = this.mode === 'walking' ? 1.4 : 25;
+    // A typical speed for the trip, so the scoring treats it as that kind of trip.
+    const speed = SPOT_SPEEDS[this.mode === 'walking' ? 'walking' : this.driveSpeed];
     const tick = () =>
       onFix({ lat: this.spot.lat, lon: this.spot.lon, heading: this.heading, speed, accuracy: 5, time: Date.now() });
     tick();

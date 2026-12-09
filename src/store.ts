@@ -2,6 +2,9 @@
 import type { StoryLength, Told } from '../shared/types.ts';
 import type { Engine } from './voice.ts';
 
+/** How fast a driver at a test spot is going: through town, or on the highway. */
+export type SpotSpeed = 'city' | 'highway';
+
 /** Everything in the settings panel. */
 export type Settings = {
   length: StoryLength;
@@ -30,6 +33,10 @@ export type Settings = {
 
   /** For the "spot" source: degrees from north the traveler is facing, or '' for no direction. */
   spotHeading: string;
+
+  /** For the "spot" source: walking or driving there, and if driving, how fast. */
+  spotMode: 'walking' | 'driving';
+  spotSpeed: SpotSpeed;
 };
 
 const DEFAULTS: Settings = {
@@ -46,6 +53,8 @@ const DEFAULTS: Settings = {
   simSpeedup: 1,
   spot: '',
   spotHeading: '',
+  spotMode: 'driving',
+  spotSpeed: 'highway',
 };
 
 const KEY = { settings: 'jj.settings', history: 'jj.history', welcomed: 'jj.welcomed' };
