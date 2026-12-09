@@ -116,6 +116,8 @@ edit one to try another place, or keep it as a link:
   OpenAI voice. A page rather than JSON, since it plays sound.
 - `/api/playground/background?title=Bixby Creek Bridge`: the Wikipedia intro a story would be
   grounded in.
+- `/api/playground/speech?text=Welcome to Jabberjaw!&voice=ash`: some text in an OpenAI voice, which
+  the playground can play (it can't play `POST /api/tts`'s answer). Asks OpenAI twice each try.
 
 ## Development
 
