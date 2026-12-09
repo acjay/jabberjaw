@@ -12,6 +12,7 @@ const DEFAULT_RADIUS_M = 2000;
 
 /** Wikipedia's geosearch goes no farther. */
 const MAX_RADIUS_M = 10_000;
+
 /** Meters per second assumed when none is given, so a heading counts as moving. */
 const TYPICAL_SPEED: Record<TravelMode, number> = { driving: 25, walking: 1.4 };
 
@@ -84,6 +85,7 @@ async function scores(url: URL) {
     .map((id) => id.trim())
     .filter(Boolean)
     .map((subjectId) => ({ subjectId, subjectName: subjectId, title: '', at: 0 }));
+
   // Off unless asked for, so the same link gives the same scores.
   const jitter = params.get('jitter') === 'on';
 
@@ -127,7 +129,9 @@ export function parseAt(params: URLSearchParams): LatLon {
 /** How the traveler is getting around, `driving` (the default) or `walking`. */
 export function parseMode(mode: string | null): TravelMode {
   if (mode == null || mode === '' || mode === 'driving') return 'driving';
+
   if (mode === 'walking') return 'walking';
+
   throw new InputError(`mode=${mode}: use driving or walking.`);
 }
 
@@ -135,8 +139,10 @@ export function parseMode(mode: string | null): TravelMode {
 export function parseNumber(params: URLSearchParams, name: string): number | undefined {
   const value = params.get(name);
   if (value == null || value === '') return undefined;
+
   const number = Number(value);
   if (!Number.isFinite(number)) throw new InputError(`${name}=${value} isn't a number.`);
+
   return number;
 }
 

@@ -31,6 +31,7 @@ export type Candidate = {
 
 export type ScoredCandidate = Candidate & {
   score: number;
+
   /** Human-readable breakdown of the score, for the debug panel. */
   why: string;
 };
@@ -44,16 +45,21 @@ export type Told = {
 
 export type StoryRequest = {
   position: LatLon;
+
   /** Direction of travel, if known. */
   heading?: number;
+
   /** Meters per second, if known. */
   speed?: number;
   mode: TravelMode;
   length: StoryLength;
+
   /** Free-form direction for the narrator ("more humor", "for kids", ...). */
   styleNotes?: string;
+
   /** Recently told stories, newest first. */
   told: Told[];
+
   /** Force a particular subject (from the debug panel). */
   subjectId?: string;
 };
