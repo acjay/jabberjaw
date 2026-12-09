@@ -47,38 +47,52 @@ export function scoreCandidates(
   random: () => number = Math.random,
 ): ScoredCandidate[] {
   const { mode } = req;
+
+  // How far away an article can be before its appeal halves. Driving stretches it with speed, so a
+  // faster trip looks further down the road.
   const half = mode === 'walking' ? TUNING.halfDistanceM.walking() : TUNING.halfDistanceM.driving(req.speed);
+
+  // Only favor what's ahead when the traveler is really moving: a heading from a parked car or a
+  // standing walker is just GPS noise.
   const moving = req.heading != null && (req.speed ?? 0) > (mode === 'walking' ? 0.5 : 3);
 
   return candidates
     .map((candidate) => {
+      // Each factor that shapes the score adds a note here, for the debug panel's "why".
       const parts: string[] = [];
       let score: number;
 
       if (candidate.kind === 'wikipedia') {
+        // An article starts from how much there is to say about it: its size.
         score = articleSignificance(candidate.articleBytes);
         parts.push(`size ${score.toFixed(2)}`);
 
+        // Then it fades with distance: full appeal close by, half at `half`, and falling off
+        // smoothly beyond, so a big article far away can still beat a small one nearby.
         const distance = candidate.distanceM ?? 0;
         const nearness = 1 / (1 + (distance / half) ** 2);
         score *= nearness;
         parts.push(`dist ×${nearness.toFixed(2)}`);
 
+        // When moving, what's ahead gets a boost and what's behind a cut. Something within 50 m
+        // has no meaningful direction, so it's left alone.
         if (moving && candidate.bearing != null && distance > 50) {
           const diff = angleDiff(req.heading!, candidate.bearing);
           const heading = TUNING.heading;
-          const factor =
-            diff <= heading.aheadDeg ? heading.ahead : diff <= heading.sideDeg ? heading.side : heading.behind;
+          const direction = diff <= heading.aheadDeg ? 'ahead' : diff <= heading.sideDeg ? 'beside' : 'behind';
+          const factor = { ahead: heading.ahead, beside: heading.side, behind: heading.behind }[direction];
           score *= factor;
-          parts.push(
-            `${diff <= heading.aheadDeg ? 'ahead' : diff <= heading.sideDeg ? 'beside' : 'behind'} ×${factor}`,
-          );
+          parts.push(`${direction} ×${factor}`);
         }
       } else {
+        // The road, neighborhood, town, county and state are always "here", so distance and
+        // direction don't apply: each kind has a fixed weight for this way of traveling.
         score = TUNING.areaWeight[mode][candidate.kind];
         parts.push(`${candidate.kind} ${score}`);
       }
 
+      // Each story already told about this subject cuts its score sharply, so the narrator moves on,
+      // but can come back to it when nothing else is left.
       const timesTold = req.told.filter((told) => told.subjectId === candidate.id).length;
       if (timesTold) {
         const penalty = TUNING.repeatPenalty ** timesTold;
@@ -86,6 +100,7 @@ export function scoreCandidates(
         parts.push(`told ${timesTold}× ×${penalty.toFixed(3)}`);
       }
 
+      // A little randomness, so close calls don't always go the same way.
       const jitter = 1 + (random() * 2 - 1) * TUNING.jitter;
       score *= jitter;
       parts.push(`jitter ×${jitter.toFixed(2)}`);
