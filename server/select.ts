@@ -51,41 +51,46 @@ export function scoreCandidates(
   const moving = req.heading != null && (req.speed ?? 0) > (mode === 'walking' ? 0.5 : 3);
 
   return candidates
-    .map((c) => {
+    .map((candidate) => {
       const parts: string[] = [];
       let score: number;
 
-      if (c.kind === 'wikipedia') {
-        score = articleSignificance(c.articleBytes);
+      if (candidate.kind === 'wikipedia') {
+        score = articleSignificance(candidate.articleBytes);
         parts.push(`size ${score.toFixed(2)}`);
-        const d = c.distanceM ?? 0;
-        const near = 1 / (1 + (d / half) ** 2);
-        score *= near;
-        parts.push(`dist ×${near.toFixed(2)}`);
-        if (moving && c.bearing != null && d > 50) {
-          const diff = angleDiff(req.heading!, c.bearing);
-          const h = TUNING.heading;
-          const f = diff <= h.aheadDeg ? h.ahead : diff <= h.sideDeg ? h.side : h.behind;
-          score *= f;
-          parts.push(`${diff <= h.aheadDeg ? 'ahead' : diff <= h.sideDeg ? 'beside' : 'behind'} ×${f}`);
+
+        const distance = candidate.distanceM ?? 0;
+        const nearness = 1 / (1 + (distance / half) ** 2);
+        score *= nearness;
+        parts.push(`dist ×${nearness.toFixed(2)}`);
+
+        if (moving && candidate.bearing != null && distance > 50) {
+          const diff = angleDiff(req.heading!, candidate.bearing);
+          const heading = TUNING.heading;
+          const factor =
+            diff <= heading.aheadDeg ? heading.ahead : diff <= heading.sideDeg ? heading.side : heading.behind;
+          score *= factor;
+          parts.push(
+            `${diff <= heading.aheadDeg ? 'ahead' : diff <= heading.sideDeg ? 'beside' : 'behind'} ×${factor}`,
+          );
         }
       } else {
-        score = TUNING.areaWeight[mode][c.kind];
-        parts.push(`${c.kind} ${score}`);
+        score = TUNING.areaWeight[mode][candidate.kind];
+        parts.push(`${candidate.kind} ${score}`);
       }
 
-      const timesTold = req.told.filter((t) => t.subjectId === c.id).length;
+      const timesTold = req.told.filter((told) => told.subjectId === candidate.id).length;
       if (timesTold) {
-        const f = TUNING.repeatPenalty ** timesTold;
-        score *= f;
-        parts.push(`told ${timesTold}× ×${f.toFixed(3)}`);
+        const penalty = TUNING.repeatPenalty ** timesTold;
+        score *= penalty;
+        parts.push(`told ${timesTold}× ×${penalty.toFixed(3)}`);
       }
 
-      const j = 1 + (random() * 2 - 1) * TUNING.jitter;
-      score *= j;
-      parts.push(`jitter ×${j.toFixed(2)}`);
+      const jitter = 1 + (random() * 2 - 1) * TUNING.jitter;
+      score *= jitter;
+      parts.push(`jitter ×${jitter.toFixed(2)}`);
 
-      return { ...c, score, why: parts.join(', ') };
+      return { ...candidate, score, why: parts.join(', ') };
     })
-    .sort((a, b) => b.score - a.score);
+    .sort((first, second) => second.score - first.score);
 }
