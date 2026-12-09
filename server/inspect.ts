@@ -6,8 +6,8 @@
 import { createRoute, type OpenAPIHono, z } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
 import type { LatLon } from '../shared/geo.ts';
-import type { Candidate, StoryRequest, TravelMode } from '../shared/types.ts';
-import { enrich, gatherSurroundings } from './context.ts';
+import type { Candidate, ScoredCandidate, StoryRequest, TravelMode } from '../shared/types.ts';
+import { enrich, gatherSurroundings, type Place } from './context.ts';
 import { buildStoryPrompt, SYSTEM_PROMPT } from './prompts.ts';
 import {
   At,
@@ -22,6 +22,7 @@ import {
   ToldIds,
 } from './schemas.ts';
 import { scoreCandidates, TUNING } from './select.ts';
+import { tellStory } from './story.ts';
 
 const TAG = 'Try the steps';
 
@@ -143,7 +144,9 @@ const scoresRoute = createRoute({
             }),
             place: z.string(),
             picked: z.string().nullable(),
-            candidates: z.array(ScoredCandidateSchema.extend({ background: z.string(), prompt: z.string() })),
+            candidates: z.array(
+              ScoredCandidateSchema.extend({ background: z.string(), prompt: z.string(), story: z.string() }),
+            ),
           }),
         },
       },
@@ -152,21 +155,41 @@ const scoresRoute = createRoute({
   },
 });
 
+/** A traveler, and what to tell them a story about and how: the inputs to a story. */
+const StoryQuery = TravelerQuery.extend({
+  id: z.string().optional().openapi({ description: 'A candidate id. Defaults to the top-scoring one.' }),
+  length: Length.default('medium'),
+  style: z.string().optional().openapi({ description: 'Style notes, as the listener would give them.' }),
+});
+
+type StoryInputs = z.infer<typeof StoryQuery>;
+
 const promptRoute = createRoute({
   method: 'get',
   path: '/api/inspect/prompt',
   tags: [TAG],
   summary: 'What Claude would be asked, without asking it',
   description: 'The system prompt and the story prompt, for the top-scoring subject or the one given as `id`.',
-  request: {
-    query: TravelerQuery.extend({
-      id: z.string().optional().openapi({ description: 'A candidate id. Defaults to the top-scoring one.' }),
-      length: Length.default('medium'),
-      style: z.string().optional().openapi({ description: 'Style notes, as the listener would give them.' }),
-    }),
-  },
+  request: { query: StoryQuery },
   responses: {
     200: { description: 'The prompts, to read', content: { 'text/plain': { schema: z.string() } } },
+    400: badRequest,
+  },
+});
+
+const storyRoute = createRoute({
+  method: 'get',
+  path: '/api/inspect/story',
+  tags: [TAG],
+  summary: 'The story itself, from Claude',
+  description:
+    'Asks Claude, as the app would, for a story about the top-scoring subject or the one given as `id`, and ' +
+    'streams it as plain text as it is written. Takes the same inputs as the prompt. Unlike the other steps, ' +
+    'it costs a call to Claude.',
+  request: { query: StoryQuery },
+  responses: {
+    // Declared without a schema, since the story streams: see the story route in api.ts.
+    200: { description: 'The chosen subject, then the story as it is written, as plain text' },
     400: badRequest,
   },
 });
@@ -225,7 +248,8 @@ export function addInspectRoutes(app: OpenAPIHono) {
         candidates: scored.map((candidate) => ({
           ...candidate,
           background: backgroundLink(context.req.url, traveler.at, candidate),
-          prompt: promptLink(context.req.url, candidate),
+          prompt: inspectLink('prompt', context.req.url, candidate),
+          story: inspectLink('story', context.req.url, candidate),
         })),
       },
       200,
@@ -233,32 +257,11 @@ export function addInspectRoutes(app: OpenAPIHono) {
   });
 
   app.openapi(promptRoute, async (context) => {
-    const query = context.req.valid('query');
-    const { place, scored } = await scoreAround(query);
-
-    const chosen = query.id ? scored.find((candidate) => candidate.id === query.id) : scored[0];
-    if (!chosen) throw badInput(query.id ? `Nothing with id "${query.id}" here.` : 'Nothing nearby to talk about.');
-
-    const subject = await enrich(chosen);
-
-    const request: StoryRequest = {
-      position: query.at,
-      heading: query.heading,
-      speed: speedOf(query),
-      mode: query.mode,
-      length: query.length,
-      styleNotes: query.style,
-      told: query.told ?? [],
-    };
-
-    const grounding = subject.extract
-      ? `${subject.extract.length} characters from ${subject.url}`
-      : 'no Wikipedia intro found';
+    const { place, chosen, subject, request } = await chooseSubject(context.req.valid('query'));
 
     return context.text(
       [
-        `Subject: ${subject.name} (${subject.id}), score ${chosen.score.toFixed(2)}: ${chosen.why}`,
-        `Grounded in: ${grounding}`,
+        describeChoice(chosen, subject),
         '',
         '━━━━ System prompt ━━━━',
         '',
@@ -270,6 +273,17 @@ export function addInspectRoutes(app: OpenAPIHono) {
       ].join('\n'),
       200,
     );
+  });
+
+  app.openapi(storyRoute, async (context) => {
+    const { place, chosen, subject, request } = await chooseSubject(context.req.valid('query'));
+
+    // nosniff, so the browser shows the text as it arrives rather than waiting to guess its type.
+    return context.body(storyText(request, place, chosen, subject), 200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
   });
 }
 
@@ -302,9 +316,82 @@ async function scoreAround(traveler: Traveler) {
   return { radius, place, scored };
 }
 
-/** The prompt for this candidate, with the same traveler as the current URL. */
-function promptLink(requestUrl: string, candidate: Candidate): string {
-  const link = new URL('/api/inspect/prompt', requestUrl);
+/**
+ * What a story here would be about, and the request the app would send for it: the top-scoring
+ * subject, or the one given as id, with its Wikipedia background. Throws a 400 when there's
+ * nothing to talk about, or nothing with that id.
+ */
+async function chooseSubject(query: StoryInputs) {
+  const { place, scored } = await scoreAround(query);
+
+  const chosen = query.id ? scored.find((candidate) => candidate.id === query.id) : scored[0];
+  if (!chosen) throw badInput(query.id ? `Nothing with id "${query.id}" here.` : 'Nothing nearby to talk about.');
+
+  const subject = { ...chosen, ...(await enrich(chosen)) };
+
+  const request: StoryRequest = {
+    position: query.at,
+    heading: query.heading,
+    speed: speedOf(query),
+    mode: query.mode,
+    length: query.length,
+    styleNotes: query.style,
+    told: query.told ?? [],
+  };
+
+  return { place, chosen, subject, request };
+}
+
+/** Which subject was chosen, why, and what it's grounded in: the first lines of the prompt and story. */
+function describeChoice(chosen: ScoredCandidate, subject: Candidate): string {
+  const grounding = subject.extract
+    ? `${subject.extract.length} characters from ${subject.url}`
+    : 'no Wikipedia intro found';
+
+  return `Subject: ${subject.name} (${subject.id}), score ${chosen.score.toFixed(2)}: ${chosen.why}\nGrounded in: ${grounding}`;
+}
+
+/** The story as plain text, streamed as Claude writes it. Cancelling the stream stops the call to Claude. */
+function storyText(
+  request: StoryRequest,
+  place: Place,
+  chosen: ScoredCandidate,
+  subject: Candidate,
+): ReadableStream<Uint8Array> {
+  const abort = new AbortController();
+  const encoder = new TextEncoder();
+
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const write = (line: string) => controller.enqueue(encoder.encode(line));
+      write(describeChoice(chosen, subject) + '\n\n');
+
+      try {
+        for await (const event of tellStory(request, place, subject, abort.signal)) {
+          if (event.type === 'title') write(`━━━━ ${event.title} ━━━━\n\n`);
+          else if (event.type === 'text') write(event.delta);
+          else if (event.type === 'error') write(`\n\n[${event.message}]`);
+        }
+
+        write('\n');
+      } catch (error) {
+        if (abort.signal.aborted) return;
+
+        console.error('[inspect story]', error);
+        write(`\n\n[The story failed: ${error instanceof Error ? error.message : String(error)}]\n`);
+      }
+
+      controller.close();
+    },
+    cancel() {
+      abort.abort();
+    },
+  });
+}
+
+/** The prompt or story for this candidate, with the same traveler as the current URL. */
+function inspectLink(step: 'prompt' | 'story', requestUrl: string, candidate: Candidate): string {
+  const link = new URL(`/api/inspect/${step}`, requestUrl);
   link.search = new URL(requestUrl).search;
   link.searchParams.set('id', candidate.id);
   return link.toString();
