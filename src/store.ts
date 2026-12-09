@@ -48,8 +48,8 @@ export function loadSettings(): Settings {
 }
 
 /** Save every setting. */
-export function saveSettings(s: Settings) {
-  localStorage.setItem(KEY.settings, JSON.stringify(s));
+export function saveSettings(settings: Settings) {
+  localStorage.setItem(KEY.settings, JSON.stringify(settings));
 }
 
 /** Stories already told, newest first. Kept across sessions so we don't repeat ourselves. */
@@ -62,8 +62,8 @@ export function loadHistory(): Told[] {
 }
 
 /** Remember a story, keeping the newest 300. */
-export function addToHistory(t: Told) {
-  localStorage.setItem(KEY.history, JSON.stringify([t, ...loadHistory()].slice(0, 300)));
+export function addToHistory(told: Told) {
+  localStorage.setItem(KEY.history, JSON.stringify([told, ...loadHistory()].slice(0, 300)));
 }
 
 /** Forget every story, so subjects can be told again. */
