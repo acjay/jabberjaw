@@ -1,12 +1,19 @@
 import Anthropic, { AuthenticationError } from '@anthropic-ai/sdk';
 import { env } from 'cloudflare:workers';
+import { costUsd, type Effort, storyModel } from '../shared/models.ts';
 import type { Candidate, StoryEvent, StoryRequest } from '../shared/types.ts';
 import type { Place } from './context.ts';
 import { describeKey } from './keys.ts';
 import { buildStoryPrompt, SYSTEM_PROMPT } from './prompts.ts';
 
+/** The model and effort the deployment tells stories with, unless a request asks for others. */
+export function defaultStoryConfig(): { model: string; effort: Effort } {
+  return { model: env.JABBERJAW_MODEL, effort: env.JABBERJAW_EFFORT as Effort };
+}
+
 /**
- * The entry point: streams a story from Claude, as one "title" event and then "text" deltas.
+ * The entry point: streams a story from Claude, as one "title" event, "text" deltas, and a
+ * "usage" event saying what it took and cost.
  * The model is asked to start with "TITLE: ..."; we peel that line off as it arrives. Throws if
  * the Worker has no key, or Claude turns it down, saying what the Worker's key looks like.
  */
@@ -22,15 +29,22 @@ export async function* tellStory(
   const client = new Anthropic({ apiKey });
   const prompt = buildStoryPrompt(req, place, subject);
 
+  const defaults = defaultStoryConfig();
+  const model = req.model ?? defaults.model;
+  const effort = req.effort ?? defaults.effort;
+
+  // Claude's Messages API, streamed (https://platform.claude.com/docs/en/api/messages): the story,
+  // as it's written. Low effort keeps the time to the first spoken sentence short.
   const stream = client.beta.messages.stream(
     {
-      model: env.JABBERJAW_MODEL,
+      model,
       max_tokens: 8000,
-      // Low effort keeps the time to the first spoken sentence short; raise it if stories feel thin.
-      output_config: { effort: env.JABBERJAW_EFFORT as 'low' | 'medium' | 'high' },
-      // If a safety classifier declines, the API retries on a fallback model in the same call.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      output_config: { effort },
+      // If a safety classifier declines, the API retries on a fallback model in the same call,
+      // where the model offers that.
+      ...(storyModel(model)?.fallbacks === false
+        ? {}
+        : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: prompt }],
     },
@@ -77,6 +91,19 @@ export async function* tellStory(
   }
 
   const final = await stream.finalMessage();
+  const { input_tokens: inputTokens, output_tokens: outputTokens } = final.usage;
+  yield {
+    type: 'usage',
+    usage: {
+      model,
+      servedBy: final.model,
+      effort,
+      inputTokens,
+      outputTokens,
+      costUsd: costUsd(model, inputTokens, outputTokens),
+    },
+  };
+
   if (final.stop_reason === 'refusal') {
     yield { type: 'error', message: 'The model declined to tell this story.' };
     return;
@@ -87,6 +114,6 @@ export async function* tellStory(
     yield { type: 'text', delta: head.trim() };
   }
 
-  console.log(`[story] ${subject.name}: ${final.usage.input_tokens} in / ${final.usage.output_tokens} out`);
+  console.log(`[story] ${subject.name} (${model}, ${effort}): ${inputTokens} in / ${outputTokens} out`);
   yield { type: 'done' };
 }

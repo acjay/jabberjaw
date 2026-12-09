@@ -1,4 +1,5 @@
 import type { LatLon } from './geo.ts';
+import type { Effort } from './models.ts';
 
 export type TravelMode = 'driving' | 'walking';
 export type StoryLength = 'short' | 'medium' | 'long';
@@ -62,6 +63,25 @@ export type StoryRequest = {
 
   /** Force a particular subject (from the debug panel). */
   subjectId?: string;
+
+  /** Which Claude model to tell it with, and how hard it thinks; the deployment's settings when left out. */
+  model?: string;
+  effort?: Effort;
+};
+
+/** What telling a story took, and what it cost at list prices. */
+export type StoryUsage = {
+  /** The model asked, and the one that answered: another, when a declined story was retried on a fallback. */
+  model: string;
+  servedBy: string;
+  effort: Effort;
+  inputTokens: number;
+
+  /** Including the model's thinking, which is billed as output. */
+  outputTokens: number;
+
+  /** At the asked model's list prices; a fallback's share is billed at its own. */
+  costUsd?: number;
 };
 
 /** Newline-delimited JSON events streamed back from POST /api/story. */
@@ -70,6 +90,7 @@ export type StoryEvent =
   | { type: 'subject'; subject: ScoredCandidate }
   | { type: 'title'; title: string }
   | { type: 'text'; delta: string }
+  | { type: 'usage'; usage: StoryUsage }
   | { type: 'done' }
   | { type: 'error'; message: string };
 
@@ -98,6 +119,13 @@ export type Route = {
 
 /** What a deployment can do, which depends on its keys and settings (GET /api/capabilities). */
 export type Capabilities = {
+  story?: {
+    /** The models and effort levels a story can be told with, and the deployment's own choice. Missing only before a deployment answers. */
+    models: { id: string; label: string }[];
+    efforts: Effort[];
+    defaultModel: string;
+    defaultEffort: Effort;
+  };
   voice: {
     /** Whether it can speak in OpenAI voices (POST /api/tts): only when it has an OpenAI key. */
     server: boolean;
