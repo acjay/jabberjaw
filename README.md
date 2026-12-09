@@ -88,33 +88,33 @@ candidates with a breakdown of each score, and a **Tell** button to force any of
 
 ## Trying the server's steps by hand
 
-Open **`/api/inspect`** (e.g. http://localhost:5173/api/inspect, or on a preview build) for the API
-explorer: every endpoint, the app's own and the ones below for trying the server's steps, with its
+Open **`/api/playground`** (e.g. http://localhost:5173/api/playground, or on a preview build) for the
+playground, an API explorer: every endpoint, the app's own and the ones below for trying the server's steps, with its
 inputs, a few example places, and a **Try it out** button. It's Swagger UI, reading the OpenAPI spec
 the Worker serves at `/api/openapi.json`, which is generated from the routes' schemas in
-`server/api.ts`, `server/inspect.ts` and `server/schemas.ts`.
+`server/api.ts`, `server/playground.ts` and `server/schemas.ts`.
 
 The steps' endpoints answer with readable JSON, and their URLs hold the inputs, so you can also
 edit one to try another place, or keep it as a link:
 
-- `/api/inspect/surroundings?at=36.3715,-121.9018&radius=2000`: what's around a point, the road,
+- `/api/playground/surroundings?at=36.3715,-121.9018&radius=2000`: what's around a point, the road,
   town, county and state, and the Wikipedia articles nearby, as the candidates the narrator could
   talk about. Each candidate links to its background.
-- `/api/inspect/scores?at=36.3715,-121.9018&mode=driving&heading=180`: how those candidates score
+- `/api/playground/scores?at=36.3715,-121.9018&mode=driving&heading=180`: how those candidates score
   for a traveler, best first, with each score's breakdown. Add `speed` (meters a second), `told`
   (candidate ids already heard), or `jitter=on` for the app's randomness. Handy while changing
   `TUNING` in `server/select.ts`.
-- `/api/inspect/prompt?at=36.3715,-121.9018&heading=180&length=short`: exactly what Claude would
+- `/api/playground/prompt?at=36.3715,-121.9018&heading=180&length=short`: exactly what Claude would
   be asked for a story about the top pick, or the candidate given as `id`, as plain text, without
   asking it. Takes the same inputs as `scores`, plus `length` and `style`. Handy while changing
   `server/prompts.ts`.
-- `/api/inspect/story?at=36.3715,-121.9018&heading=180&length=short`: the story itself. It asks
+- `/api/playground/story?at=36.3715,-121.9018&heading=180&length=short`: the story itself. It asks
   Claude, as the app would, and shows the story as plain text as it's written. Takes the same
   inputs as `prompt`. Unlike the other steps, it costs a call to Claude.
 - `/listen?at=36.3715,-121.9018&heading=180&length=short` (linked from the story step):
   the same story, spoken as it's written by the app's narrator, in the browser's voice or an
   OpenAI voice. A page rather than JSON, since it plays sound.
-- `/api/inspect/background?title=Bixby Creek Bridge`: the Wikipedia intro a story would be
+- `/api/playground/background?title=Bixby Creek Bridge`: the Wikipedia intro a story would be
   grounded in.
 
 ## Development

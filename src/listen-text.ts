@@ -1,5 +1,5 @@
 /**
- * What to speak of the plain-text story /api/inspect/story streams: a few lines on the subject, a
+ * What to speak of the plain-text story /api/playground/story streams: a few lines on the subject, a
  * blank line, an optional "━━━━ title ━━━━" line, then the story. Used by the "Read it aloud"
  * page (src/listen.ts).
  */

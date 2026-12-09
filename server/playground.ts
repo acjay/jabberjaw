@@ -1,7 +1,7 @@
 /**
  * Routes for trying the server's steps by hand: each takes its inputs in the URL and answers with
  * JSON (or the prompt as plain text), so a test is a link you can edit, bookmark or share. They're
- * described in the OpenAPI spec, so the explorer at /api/inspect lists them with forms to try them.
+ * described in the OpenAPI spec, so the playground at /api/playground lists them with forms to try them.
  */
 import { createRoute, type OpenAPIHono, z } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
@@ -71,7 +71,7 @@ const badRequest = {
 
 const surroundingsRoute = createRoute({
   method: 'get',
-  path: '/api/inspect/surroundings',
+  path: '/api/playground/surroundings',
   tags: [TAG],
   summary: "What's around a point",
   description: 'The place (road, town, …) and every candidate subject, before scoring.',
@@ -96,7 +96,7 @@ const surroundingsRoute = createRoute({
 
 const backgroundRoute = createRoute({
   method: 'get',
-  path: '/api/inspect/background',
+  path: '/api/playground/background',
   tags: [TAG],
   summary: 'The background a story would be grounded in',
   description: "One candidate's Wikipedia intro: give a Wikipedia `title`, or a point and a candidate's `id` there.",
@@ -122,7 +122,7 @@ const backgroundRoute = createRoute({
 
 const scoresRoute = createRoute({
   method: 'get',
-  path: '/api/inspect/scores',
+  path: '/api/playground/scores',
   tags: [TAG],
   summary: 'How the candidates score for a traveler',
   description: 'Best first: what would be picked, and why.',
@@ -166,7 +166,7 @@ type StoryInputs = z.infer<typeof StoryQuery>;
 
 const promptRoute = createRoute({
   method: 'get',
-  path: '/api/inspect/prompt',
+  path: '/api/playground/prompt',
   tags: [TAG],
   summary: 'What Claude would be asked, without asking it',
   description: 'The system prompt and the story prompt, for the top-scoring subject or the one given as `id`.',
@@ -179,7 +179,7 @@ const promptRoute = createRoute({
 
 const storyRoute = createRoute({
   method: 'get',
-  path: '/api/inspect/story',
+  path: '/api/playground/story',
   tags: [TAG],
   summary: 'The story itself, from Claude',
   description:
@@ -195,8 +195,8 @@ const storyRoute = createRoute({
   },
 });
 
-/** The entry point: adds the inspect routes to the app. */
-export function addInspectRoutes(app: OpenAPIHono) {
+/** The entry point: adds the playground routes to the app. */
+export function addPlaygroundRoutes(app: OpenAPIHono) {
   app.openapi(surroundingsRoute, async (context) => {
     const { at, radius } = context.req.valid('query');
     const started = Date.now();
@@ -249,8 +249,8 @@ export function addInspectRoutes(app: OpenAPIHono) {
         candidates: scored.map((candidate) => ({
           ...candidate,
           background: backgroundLink(context.req.url, traveler.at, candidate),
-          prompt: inspectLink('prompt', context.req.url, candidate),
-          story: inspectLink('story', context.req.url, candidate),
+          prompt: playgroundLink('prompt', context.req.url, candidate),
+          story: playgroundLink('story', context.req.url, candidate),
         })),
       },
       200,
@@ -378,7 +378,7 @@ function storyText(
       } catch (error) {
         if (abort.signal.aborted) return;
 
-        console.error('[inspect story]', error);
+        console.error('[playground story]', error);
         write(`\n\n[The story failed: ${error instanceof Error ? error.message : String(error)}]\n`);
       }
 
@@ -391,8 +391,8 @@ function storyText(
 }
 
 /** The prompt or story for this candidate, with the same traveler as the current URL. */
-function inspectLink(step: 'prompt' | 'story', requestUrl: string, candidate: Candidate): string {
-  const link = new URL(`/api/inspect/${step}`, requestUrl);
+function playgroundLink(step: 'prompt' | 'story', requestUrl: string, candidate: Candidate): string {
+  const link = new URL(`/api/playground/${step}`, requestUrl);
   link.search = new URL(requestUrl).search;
   link.searchParams.set('id', candidate.id);
   return link.toString();
@@ -400,7 +400,7 @@ function inspectLink(step: 'prompt' | 'story', requestUrl: string, candidate: Ca
 
 /** The background for this candidate, around the same point. */
 function backgroundLink(requestUrl: string, at: LatLon, candidate: Candidate): string {
-  const link = new URL('/api/inspect/background', requestUrl);
+  const link = new URL('/api/playground/background', requestUrl);
   link.search = new URLSearchParams({ at: `${at.lat},${at.lon}`, id: candidate.id }).toString();
   return link.toString();
 }
