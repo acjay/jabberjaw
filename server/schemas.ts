@@ -1,7 +1,7 @@
 /**
  * The API's inputs and outputs as Zod schemas. Each one validates a request (turning a bad one
- * into a 400 that says what was wrong) and describes itself in the OpenAPI spec that the explorer
- * at /api/inspect is built from. Each `satisfies` keeps a schema in step with its type in
+ * into a 400 that says what was wrong) and describes itself in the OpenAPI spec that the playground
+ * at /api/playground is built from. Each `satisfies` keeps a schema in step with its type in
  * shared/types.ts, which the app uses without needing Zod.
  */
 import { z } from '@hono/zod-openapi';
@@ -140,5 +140,5 @@ export function describeIssues(error: z.ZodError): string {
 
 /** What a bad request gets back. */
 export const ErrorSchema = z
-  .object({ error: z.string(), help: z.string().openapi({ example: '/api/inspect' }) })
+  .object({ error: z.string(), help: z.string().openapi({ example: '/api/playground' }) })
   .openapi('Error');

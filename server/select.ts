@@ -39,7 +39,7 @@ export function articleSignificance(bytes = 1000): number {
  * The entry point: rank every candidate for the next story, best first. Each gets a `score` and a
  * `why` that shows how it was reached: an article's size, distance and direction, or an area's
  * weight; a penalty for each time it was told; and jitter. `random` is there so tests and
- * /api/inspect can turn the jitter off.
+ * /api/playground can turn the jitter off.
  */
 export function scoreCandidates(
   candidates: Candidate[],

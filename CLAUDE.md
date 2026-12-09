@@ -26,7 +26,7 @@ The shared workflow (below) refers to these.
   - Open it with `?sim=<route id>` (routes are in `src/routes.ts`) to travel a simulated route instead of using GPS.
   - Headless Chromium has no voices, so a story never finishes speaking. Stub `speechSynthesis` with an init script whose `speak()` calls `onend` after a short delay.
 - **Story quality can only be judged with real calls.** Say in the pull request when a change to prompts or scoring wasn't tried against Claude and the live data sources.
-- **`/api/inspect` is the API explorer:** Swagger UI over the OpenAPI spec at `/api/openapi.json`, generated from each route's Zod schemas (`server/api.ts`, with the steps' endpoints in `server/inspect.ts` and shared schemas in `server/schemas.ts`). Declare every route with `createRoute`, so it validates its inputs and shows up in the explorer. When a step gains inputs or a new step is added, add them to its inspect endpoint too, so it stays testable from a browser.
+- **`/api/playground` is the playground, for trying the API by hand:** Swagger UI over the OpenAPI spec at `/api/openapi.json`, generated from each route's Zod schemas (`server/api.ts`, with the steps' endpoints in `server/playground.ts` and shared schemas in `server/schemas.ts`). Declare every route with `createRoute`, so it validates its inputs and shows up in the explorer. When a step gains inputs or a new step is added, add them to its playground endpoint too, so it stays testable from a browser.
 
 ## Shared workflow
 

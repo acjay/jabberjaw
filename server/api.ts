@@ -1,14 +1,14 @@
 /**
  * Every /api route, declared with its inputs and outputs, so requests are validated before they
  * reach a handler and the whole API is described in an OpenAPI spec (/api/openapi.json). The
- * explorer at /api/inspect is Swagger UI on that spec: it lists every route, with forms to try it.
+ * playground at /api/playground is Swagger UI on that spec: it lists every route, with forms to try it.
  */
 import { swaggerUI } from '@hono/swagger-ui';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
 import type { StoryEvent, StoryRequest } from '../shared/types.ts';
 import { enrich, gatherSurroundings, geocode } from './context.ts';
-import { addInspectRoutes } from './inspect.ts';
+import { addPlaygroundRoutes } from './playground.ts';
 import { describeIssues, ErrorSchema, SpotSchema, StoryRequestSchema } from './schemas.ts';
 import { scoreCandidates, TUNING } from './select.ts';
 import { tellStory } from './story.ts';
@@ -17,7 +17,7 @@ import { synthesize, TTS_VOICES, ttsAvailable } from './tts.ts';
 const TAG = 'The app';
 
 /** Where to look when a request isn't right. */
-const HELP = '/api/inspect';
+const HELP = '/api/playground';
 
 /**
  * The entry point: the Worker hands it every /api request. A request that fails its schema
@@ -171,9 +171,9 @@ api.openapi(
 );
 
 // ---------------------------------------------------------------------------------------------
-// Trying the steps by hand, the spec, and the explorer
+// Trying the steps by hand, the spec, and the playground
 
-addInspectRoutes(api);
+addPlaygroundRoutes(api);
 
 api.doc('/api/openapi.json', {
   openapi: '3.0.0',
@@ -186,7 +186,15 @@ api.doc('/api/openapi.json', {
   },
 });
 
-api.get('/api/inspect', swaggerUI({ url: '/api/openapi.json' }));
+api.get('/api/playground', swaggerUI({ url: '/api/openapi.json' }));
+
+// The playground used to be called "inspect": send old links and bookmarks to its new home.
+api.get('/api/inspect/*', (context) => {
+  const moved = new URL(context.req.url);
+  moved.pathname = moved.pathname.replace(/^\/api\/inspect/, '/api/playground');
+  return context.redirect(moved.toString(), 301);
+});
+api.get('/api/inspect', (context) => context.redirect('/api/playground', 301));
 
 // ---------------------------------------------------------------------------------------------
 // The story stream

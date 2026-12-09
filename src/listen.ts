@@ -1,6 +1,6 @@
 /**
  * The "Read it aloud" page (listen.html, served at /listen): tells the story that
- * /api/inspect/story would, for the inputs in this page's URL, and speaks it with the app's
+ * /api/playground/story would, for the inputs in this page's URL, and speaks it with the app's
  * narrator as it streams in. It lets the narrator and both voices be tried from a browser, before
  * the app is there to drive them.
  *
@@ -66,7 +66,7 @@ async function tellAloud() {
   pauseButton.textContent = 'Pause';
 
   try {
-    const response = await fetch(`/api/inspect/story${location.search}`, { signal: storyRequest.signal });
+    const response = await fetch(`/api/playground/story${location.search}`, { signal: storyRequest.signal });
     if (!response.ok || !response.body) {
       status.textContent = `The story failed: ${response.status} ${await response.text()}`;
 
