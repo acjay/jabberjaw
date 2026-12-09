@@ -63,3 +63,12 @@ export type StoryRequest = {
   /** Force a particular subject (from the debug panel). */
   subjectId?: string;
 };
+
+/** Newline-delimited JSON events streamed back from POST /api/story. */
+export type StoryEvent =
+  | { type: 'context'; placeLine: string; candidates: ScoredCandidate[] }
+  | { type: 'subject'; subject: ScoredCandidate }
+  | { type: 'title'; title: string }
+  | { type: 'text'; delta: string }
+  | { type: 'done' }
+  | { type: 'error'; message: string };

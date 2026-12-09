@@ -39,7 +39,9 @@ You need a Cloudflare account; the free plan is enough (see Costs below).
    - `ANTHROPIC_API_KEY`: required. Without it every story fails.
    - `OPENAI_API_KEY`: optional. It turns on the "OpenAI voice" option.
 
-   Secrets apply to production and to preview builds alike. Don't add them as build variables: the build doesn't need them.
+   Add them twice: on the **Production** tab, and on the **Previews Base** tab, which preview builds use. Don't add them as build variables: the build doesn't need them.
+
+   Settings in `wrangler.jsonc` work the same way: preview builds don't get `vars`, only what's under `previews`. Keep `previews.vars` in step with `vars`.
 
 **Don't import the screenshots repository** (`acjay/jabberjaw-screenshots`): it holds pull requests' screenshots, and builds of it would only use up build quota.
 
