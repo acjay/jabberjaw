@@ -25,6 +25,18 @@ npm run dev
 
 and open http://localhost:5173.
 
+## Trying the server's steps by hand
+
+Open **`/api/inspect`** (e.g. http://localhost:5173/api/inspect, or on a preview build) for a page
+of forms and examples. Each answers with readable JSON, and its URL holds the inputs, so you can
+edit it to try another place, or keep it as a link:
+
+- `/api/inspect/surroundings?at=36.3715,-121.9018&radius=2000`: what's around a point, the road,
+  town, county and state, and the Wikipedia articles nearby, as the candidates the narrator could
+  talk about. Each candidate links to its background.
+- `/api/inspect/background?title=Bixby Creek Bridge`: the Wikipedia intro a story would be
+  grounded in.
+
 ## Development
 
 ```bash
