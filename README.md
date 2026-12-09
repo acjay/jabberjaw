@@ -42,6 +42,9 @@ edit it to try another place, or keep it as a link:
   be asked for a story about the top pick, or the candidate given as `id`, as plain text, without
   asking it. Takes the same inputs as `scores`, plus `length` and `style`. Handy while changing
   `server/prompts.ts`.
+- `/api/inspect/story?at=36.3715,-121.9018&heading=180&length=short`: the story itself. It asks
+  Claude, as the app would, and shows the story as plain text as it's written. Takes the same
+  inputs as `prompt`. Unlike the other steps, it costs a call to Claude.
 - `/api/inspect/background?title=Bixby Creek Bridge`: the Wikipedia intro a story would be
   grounded in.
 
