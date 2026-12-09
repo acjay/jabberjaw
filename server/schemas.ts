@@ -6,7 +6,7 @@
  */
 import { z } from '@hono/zod-openapi';
 import type { LatLon } from '../shared/geo.ts';
-import type { Candidate, ScoredCandidate, Spot, StoryRequest, Told } from '../shared/types.ts';
+import type { Candidate, Capabilities, ScoredCandidate, Spot, StoryRequest, Told } from '../shared/types.ts';
 
 /** Wikipedia's geosearch goes no farther. */
 export const MAX_RADIUS_M = 10_000;
@@ -104,6 +104,15 @@ export const PlaceSchema = z
     country: z.string().optional(),
   })
   .openapi('Place');
+
+export const CapabilitiesSchema = z
+  .object({
+    voice: z.object({
+      server: z.boolean().openapi({ description: 'Whether it can speak in OpenAI voices: only with an OpenAI key.' }),
+      serverVoices: z.array(z.string()).openapi({ description: 'The OpenAI voices offered.' }),
+    }),
+  })
+  .openapi('Capabilities') satisfies z.ZodType<Capabilities>;
 
 export const SpotSchema = LatLonSchema.extend({ label: z.string() }).openapi('Spot') satisfies z.ZodType<Spot>;
 

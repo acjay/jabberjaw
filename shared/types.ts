@@ -78,3 +78,13 @@ export type Spot = LatLon & {
   /** What it's called, e.g. "Bixby Creek Bridge, Cabrillo Highway, Monterey County". */
   label: string;
 };
+
+/** What a deployment can do, which depends on its keys and settings (GET /api/capabilities). */
+export type Capabilities = {
+  voice: {
+    /** Whether it can speak in OpenAI voices (POST /api/tts): only when it has an OpenAI key. */
+    server: boolean;
+    /** The OpenAI voices offered. */
+    serverVoices: string[];
+  };
+};
