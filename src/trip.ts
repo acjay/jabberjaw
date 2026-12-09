@@ -7,12 +7,12 @@
  * the way don't throw: they show up as `state.error`, and the loop tries again later.
  */
 import { distanceM } from '../shared/geo.ts';
-import type { ScoredCandidate, StoryRequest, Told, TravelMode } from '../shared/types.ts';
-import { type Fix, GpsSource, type LocationSource, SimSource, SpotSource } from './location.ts';
+import type { Route, ScoredCandidate, StoryRequest, Told, TravelMode } from '../shared/types.ts';
+import { type Fix, GpsSource, type LocationSource, RouteSource, SpotSource } from './location.ts';
 import { Narrator } from './narrator.ts';
 import { readEvents } from './story-events.ts';
 import type { VoiceSettings } from './voice.ts';
-import { ROUTES } from './routes.ts';
+import { fetchRoute } from './route-client.ts';
 import { findSpot } from './spot.ts';
 import { addToHistory, clearHistory, firstVisit, loadHistory, type Settings } from './store.ts';
 
@@ -47,6 +47,9 @@ export type TripState = {
 
   /** Where the "spot" source is, once found. */
   spotLabel?: string;
+
+  /** The route a "trip" is traveling, once found. */
+  route?: Route;
 
   /** The last story request's surroundings: where, and what could be talked about. */
   placeLine: string;
@@ -207,6 +210,8 @@ export class Trip {
     // At a spot, the map's choice of walking or driving is the mode.
     if (this.settings.source === 'spot') return this.settings.spotMode;
 
+    if (this.settings.source === 'trip') return this.settings.tripMode;
+
     if (this.settings.mode !== 'auto') return this.settings.mode;
 
     // Driving if we've gone faster than a brisk jog at any point in the last minute.
@@ -219,10 +224,21 @@ export class Trip {
 
   /** The source the settings ask for, or none if the spot to try can't be found. */
   private async locationSource(): Promise<LocationSource | undefined> {
-    const route = ROUTES.find((simulated) => simulated.id === this.settings.source);
-    if (route) return new SimSource(route, this.settings.simSpeedup);
+    if (this.settings.source === 'gps') return new GpsSource();
 
-    if (this.settings.source !== 'spot') return new GpsSource();
+    if (this.settings.source === 'trip') {
+      this.setPhase('looking', 'Finding the route…');
+      try {
+        const { tripFrom, tripTo, tripMode } = this.settings;
+        const route = await fetchRoute(tripFrom, tripTo, tripMode);
+        this.update({ route });
+        return new RouteSource(route, this.settings.simSpeedup);
+      } catch (error) {
+        this.update({ error: error instanceof Error ? error.message : String(error) });
+        this.stop();
+        return undefined;
+      }
+    }
 
     this.setPhase('looking', 'Finding the spot…');
     let spot;

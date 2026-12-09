@@ -1,9 +1,10 @@
 /**
- * Where the traveler is: real GPS, a simulated trip, or a spot you choose. All are
+ * Where the traveler is: real GPS, a trip along a route, or a spot you choose. All are
  * LocationSources, so the rest of the app doesn't know which one it has.
  */
-import { bearingDeg, distanceM, lerp, type LatLon } from '../shared/geo.ts';
-import type { SimRoute } from './routes.ts';
+import { bearingDeg, distanceM, type LatLon } from '../shared/geo.ts';
+import type { Route } from '../shared/types.ts';
+import { momentAt } from './trip-plan.ts';
 import type { SpotSpeed } from './store.ts';
 
 /** One position report. */
@@ -79,38 +80,29 @@ export class GpsSource implements LocationSource {
   }
 }
 
-/** Travels a route at its speed (times a speed-up factor), emitting a fix every second. */
-export class SimSource implements LocationSource {
+/**
+ * Travels a route found by the router, at the router's speeds times a speed-up factor, reporting
+ * a fix every second. Parks at the end.
+ */
+export class RouteSource implements LocationSource {
   private timer?: number;
 
   constructor(
-    private route: SimRoute,
+    private route: Route,
     private speedup = 1,
   ) {}
 
   start(onFix: (fix: Fix) => void) {
-    const points = this.route.points.map(([lat, lon]) => ({ lat, lon }));
-    let leg = 0;
-    let along = 0; // meters into the current leg
+    const startedAt = Date.now();
     const tick = () => {
-      along += this.route.speed * this.speedup;
-      while (leg < points.length - 1 && along > distanceM(points[leg], points[leg + 1])) {
-        along -= distanceM(points[leg], points[leg + 1]);
-        leg++;
-      }
-
-      if (leg >= points.length - 1) {
-        // End of the route: stay parked at the last point.
-        onFix({ ...points[points.length - 1], speed: 0, time: Date.now(), accuracy: 5 });
-        return;
-      }
-
-      const legStart = points[leg];
-      const legEnd = points[leg + 1];
+      const seconds = ((Date.now() - startedAt) / 1000) * this.speedup;
+      const moment = momentAt(this.route, seconds);
+      const arrived = seconds >= this.route.durationS;
       onFix({
-        ...lerp(legStart, legEnd, along / distanceM(legStart, legEnd)),
-        heading: bearingDeg(legStart, legEnd),
-        speed: this.route.speed,
+        lat: moment.lat,
+        lon: moment.lon,
+        heading: moment.heading,
+        speed: arrived ? 0 : moment.speedMps,
         accuracy: 5,
         time: Date.now(),
       });

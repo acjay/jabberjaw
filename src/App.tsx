@@ -59,7 +59,7 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
       </header>
 
       <main>
-        <TripMode settings={settings} running={on} onChange={changeSettings} />
+        <TripMode settings={settings} running={on} position={state.fix} onChange={changeSettings} />
 
         <NowTelling now={state.now} />
 
@@ -360,5 +360,6 @@ function sourceLabel(state: TripState, settings: Settings): string {
 
   if (settings.source === 'spot') return `spot: ${state.spotLabel ?? (settings.spot || '—')}`;
 
-  return `simulated ×${settings.simSpeedup}`;
+  const ends = state.route ? `${(state.route.distanceM / 1609.34).toFixed(1)} mi` : 'finding the route';
+  return `trip (${ends}), ×${settings.simSpeedup}`;
 }
