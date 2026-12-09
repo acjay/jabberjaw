@@ -19,7 +19,7 @@ The shared workflow (below) refers to these.
 
 ## Working on Jabberjaw
 
-- **It's a Cloudflare Worker plus a single-page app.** `server/worker.ts` handles `/api/*`, and everything else is the app in `src/`. After changing `wrangler.jsonc`, run `npm run types`.
+- **It's a Cloudflare Worker plus a single-page app.** `server/worker.ts` handles `/api/*`, and everything else is the app in `src/`: React components (`src/App.tsx`) drawing the state of a `Trip` (`src/trip.ts`), which runs the narration loop. Keep the loop's logic in `Trip`, out of the components. After changing `wrangler.jsonc`, run `npm run types`.
 - **Keys:** the ones listed in `.dev.vars.example`. In Cloudflare, set them on both the **Production** and **Previews Base** tabs (`docs/hosting.md`).
 - **A cloud session usually can't reach Wikipedia or OpenStreetMap, and has no Claude key,** so check the story flow against mocks (see the shared workflow): point the URLs in `server/context.ts`, and `baseURL` on the Anthropic client in `server/story.ts`, at a local mock, with a placeholder key in `.dev.vars`.
 - **Driving the app in a headless browser:**
