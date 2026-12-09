@@ -37,10 +37,12 @@ export async function* tellStory(
 
   for await (const event of stream) {
     if (event.type !== 'content_block_delta' || event.delta.type !== 'text_delta') continue;
+
     if (titleDone) {
       yield { type: 'text', delta: event.delta.text };
       continue;
     }
+
     head += event.delta.text;
     const trimmed = head.trimStart();
     if (!'title:'.startsWith(trimmed.slice(0, 6).toLowerCase())) {
@@ -63,10 +65,12 @@ export async function* tellStory(
     yield { type: 'error', message: 'The model declined to tell this story.' };
     return;
   }
+
   if (!titleDone && head.trim()) {
     yield { type: 'title', title: subject.name };
     yield { type: 'text', delta: head.trim() };
   }
+
   console.log(`[story] ${subject.name}: ${final.usage.input_tokens} in / ${final.usage.output_tokens} out`);
   yield { type: 'done' };
 }

@@ -10,8 +10,10 @@ import { buildStoryPrompt, SYSTEM_PROMPT } from './prompts.ts';
 import { scoreCandidates, TUNING } from './select.ts';
 
 const DEFAULT_RADIUS_M = 2000;
+
 /** Wikipedia's geosearch goes no farther. */
 const MAX_RADIUS_M = 10_000;
+
 /** Meters per second assumed when none is given, so a heading counts as moving. */
 const TYPICAL_SPEED: Record<TravelMode, number> = { driving: 25, walking: 1.4 };
 
@@ -33,9 +35,11 @@ export async function handleInspect(url: URL): Promise<Response> {
       case '/api/inspect/prompt':
         return text(await prompt(url));
     }
+
     return json({ error: 'No such endpoint. See /api/inspect.' }, 404);
   } catch (e) {
     if (e instanceof InputError) return json({ error: e.message, help: '/api/inspect' }, 400);
+
     throw e;
   }
 }
@@ -62,10 +66,12 @@ async function background(url: URL) {
 
   const id = url.searchParams.get('id');
   if (!id) throw new InputError('Give either title=<Wikipedia title>, or at=<lat>,<lon> and id=<candidate id>.');
+
   const at = parseAt(url.searchParams);
   const { candidates } = await gatherSurroundings(at, parseRadius(url.searchParams.get('radius')));
   const candidate = candidates.find((c) => c.id === id);
   if (!candidate) throw new InputError(`Nothing with id "${id}" near ${at.lat}, ${at.lon}.`);
+
   return enrich(candidate);
 }
 
@@ -99,6 +105,7 @@ async function prompt(url: URL): Promise<string> {
   const id = params.get('id');
   const chosen = id ? scored.find((c) => c.id === id) : scored[0];
   if (!chosen) throw new InputError(id ? `Nothing with id "${id}" here.` : 'Nothing nearby to talk about.');
+
   const subject = await enrich(chosen);
 
   const req: StoryRequest = {
@@ -110,6 +117,7 @@ async function prompt(url: URL): Promise<string> {
     styleNotes: params.get('style') ?? undefined,
     told: traveler.told,
   };
+
   return [
     `Subject: ${subject.name} (${subject.id}), score ${chosen.score.toFixed(2)}: ${chosen.why}`,
     `Grounded in: ${subject.extract ? `${subject.extract.length} characters from ${subject.url}` : 'no Wikipedia intro found'}`,
@@ -180,14 +188,18 @@ export function parseAt(params: URLSearchParams): LatLon {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
     throw new InputError('Give a point as at=<lat>,<lon>, e.g. at=36.3715,-121.9018.');
   }
+
   if (Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new InputError(`${lat}, ${lon} isn't on the globe.`);
+
   return { lat, lon };
 }
 
 /** How the traveler is getting around, `driving` (the default) or `walking`. */
 export function parseMode(mode: string | null): TravelMode {
   if (mode == null || mode === '' || mode === 'driving') return 'driving';
+
   if (mode === 'walking') return 'walking';
+
   throw new InputError(`mode=${mode}: use driving or walking.`);
 }
 
@@ -195,23 +207,29 @@ export function parseMode(mode: string | null): TravelMode {
 export function parseNumber(params: URLSearchParams, name: string): number | undefined {
   const value = params.get(name);
   if (value == null || value === '') return undefined;
+
   const number = Number(value);
   if (!Number.isFinite(number)) throw new InputError(`${name}=${value} isn't a number.`);
+
   return number;
 }
 
 /** How long a story to ask for: `short`, `medium` (the default) or `long`. */
 export function parseLength(length: string | null): StoryLength {
   if (length == null || length === '') return 'medium';
+
   if (length === 'short' || length === 'medium' || length === 'long') return length;
+
   throw new InputError(`length=${length}: use short, medium or long.`);
 }
 
 /** Meters, defaulting to 2 km and capped at Wikipedia's 10 km. */
 export function parseRadius(radius: string | null): number {
   if (radius == null || radius === '') return DEFAULT_RADIUS_M;
+
   const meters = Number(radius);
   if (!Number.isFinite(meters) || meters <= 0) throw new InputError(`radius=${radius} isn't a distance in meters.`);
+
   return Math.min(meters, MAX_RADIUS_M);
 }
 

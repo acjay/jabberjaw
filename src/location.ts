@@ -9,10 +9,13 @@ import type { SimRoute } from './routes.ts';
 export type Fix = LatLon & {
   /** Direction of travel, degrees from north. */
   heading?: number;
+
   /** Meters per second. */
   speed?: number;
+
   /** Meters, as the device reports it. */
   accuracy?: number;
+
   /** Milliseconds since the epoch. */
   time: number;
 };
@@ -26,12 +29,14 @@ export type LocationSource = {
 /** Real GPS via the browser. Fills in heading/speed from successive fixes when the device doesn't. */
 export class GpsSource implements LocationSource {
   private watchId?: number;
+
   /** Last point we measured movement from. Only replaced once we've clearly moved away from it. */
   private anchor?: Fix;
   private heading?: number;
 
   start(onFix: (fix: Fix) => void, onError: (message: string) => void) {
     if (!('geolocation' in navigator)) return onError('This browser has no geolocation.');
+
     this.watchId = navigator.geolocation.watchPosition(
       (p) => {
         const fix: Fix = {
@@ -42,16 +47,20 @@ export class GpsSource implements LocationSource {
           speed: p.coords.speed ?? undefined,
           time: p.timestamp,
         };
+
         const anchor = this.anchor;
         const moved = anchor ? distanceM(anchor, fix) : 0;
+
         // Ignore jitter: only derive a heading once we've moved well beyond the GPS error.
         if (!anchor || moved > Math.max(20, fix.accuracy ?? 0)) {
           if (anchor) {
             this.heading = bearingDeg(anchor, fix);
             fix.speed ??= moved / Math.max(1, (fix.time - anchor.time) / 1000);
           }
+
           this.anchor = fix;
         }
+
         if (fix.heading == null || Number.isNaN(fix.heading)) fix.heading = this.heading;
         else this.heading = fix.heading;
         onFix(fix);
@@ -88,11 +97,13 @@ export class SimSource implements LocationSource {
         along -= distanceM(pts[leg], pts[leg + 1]);
         leg++;
       }
+
       if (leg >= pts.length - 1) {
         // End of the route: stay parked at the last point.
         onFix({ ...pts[pts.length - 1], speed: 0, time: Date.now(), accuracy: 5 });
         return;
       }
+
       const a = pts[leg];
       const b = pts[leg + 1];
       onFix({
@@ -103,6 +114,7 @@ export class SimSource implements LocationSource {
         time: Date.now(),
       });
     };
+
     tick();
     this.timer = window.setInterval(tick, 1000);
   }
