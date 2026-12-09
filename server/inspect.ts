@@ -28,10 +28,10 @@ export async function handleInspect(url: URL): Promise<Response> {
     }
 
     return json({ error: 'No such endpoint. See /api/inspect.' }, 404);
-  } catch (e) {
-    if (e instanceof InputError) return json({ error: e.message, help: '/api/inspect' }, 400);
+  } catch (error) {
+    if (error instanceof InputError) return json({ error: error.message, help: '/api/inspect' }, 400);
 
-    throw e;
+    throw error;
   }
 }
 
@@ -46,7 +46,7 @@ async function surroundings(url: URL) {
     input: { at, radiusM },
     tookMs: Date.now() - started,
     place,
-    candidates: candidates.map((c) => ({ ...c, background: backgroundLink(url, at, c) })),
+    candidates: candidates.map((candidate) => ({ ...candidate, background: backgroundLink(url, at, candidate) })),
   };
 }
 
@@ -60,15 +60,15 @@ async function background(url: URL) {
 
   const at = parseAt(url.searchParams);
   const { candidates } = await gatherSurroundings(at, parseRadius(url.searchParams.get('radius')));
-  const candidate = candidates.find((c) => c.id === id);
+  const candidate = candidates.find((candidate) => candidate.id === id);
   if (!candidate) throw new InputError(`Nothing with id "${id}" near ${at.lat}, ${at.lon}.`);
 
   return enrich(candidate);
 }
 
-function backgroundLink(url: URL, at: LatLon, c: Candidate): string {
+function backgroundLink(url: URL, at: LatLon, candidate: Candidate): string {
   const link = new URL('/api/inspect/background', url);
-  link.search = new URLSearchParams({ at: `${at.lat},${at.lon}`, id: c.id }).toString();
+  link.search = new URLSearchParams({ at: `${at.lat},${at.lon}`, id: candidate.id }).toString();
   return link.toString();
 }
 
