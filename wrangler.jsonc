@@ -36,6 +36,7 @@
     "vars": {
       "JABBERJAW_MODEL": "claude-opus-5-5",
       "JABBERJAW_EFFORT": "low",
+      "OPENAI_TTS_MODEL": "gpt-4o-mini-tts",
     },
   },
 }
