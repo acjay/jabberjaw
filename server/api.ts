@@ -21,7 +21,8 @@ import {
   StoryRequestSchema,
 } from './schemas.ts';
 import { scoreCandidates, TUNING } from './select.ts';
-import { tellStory } from './story.ts';
+import { defaultStoryConfig, tellStory } from './story.ts';
+import { EFFORTS, STORY_MODELS } from '../shared/models.ts';
 import { synthesize, TTS_VOICES, ttsAvailable } from './tts.ts';
 
 const TAG = 'The app';
@@ -74,12 +75,22 @@ api.openapi(
     summary: 'What this deployment can do',
     description:
       'Which optional features work here, which depends on its keys and settings. The app asks once at start, to ' +
-      'offer only what works. For now, only whether it can speak in OpenAI voices.',
+      'offer only what works: the models and effort levels a story can be told with, and whether it can speak in ' +
+      'OpenAI voices.',
     responses: {
       200: { description: 'What it can do', content: { 'application/json': { schema: CapabilitiesSchema } } },
     },
   }),
-  (context) => context.json({ voice: { server: ttsAvailable(), serverVoices: TTS_VOICES } }, 200),
+  (context) => {
+    const { model, effort } = defaultStoryConfig();
+    const story = {
+      models: STORY_MODELS.map(({ id, label }) => ({ id, label })),
+      efforts: [...EFFORTS],
+      defaultModel: model,
+      defaultEffort: effort,
+    };
+    return context.json({ story, voice: { server: ttsAvailable(), serverVoices: TTS_VOICES } }, 200);
+  },
 );
 
 api.openapi(
@@ -89,8 +100,9 @@ api.openapi(
     tags: [TAG],
     summary: 'Pick a subject near the traveler and tell a story about it',
     description:
-      'Streams newline-delimited JSON events: the scored candidates, the chosen subject, the title, then the text ' +
-      'as it arrives. Asks Claude, so it costs a little each time.',
+      'Streams newline-delimited JSON events: the scored candidates, the chosen subject, the title, the text as it ' +
+      'arrives, then what it took and cost. Asks Claude, so it costs a little each time: `model` and `effort` choose ' +
+      "how, and default to the deployment's settings.",
     request: { body: { required: true, content: { 'application/json': { schema: StoryRequestSchema } } } },
     responses: {
       // The media type goes in the description: the library treats any media type with "json" in

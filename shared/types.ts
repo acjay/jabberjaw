@@ -1,4 +1,5 @@
 import type { LatLon } from './geo.ts';
+import type { Effort } from './models.ts';
 
 export type TravelMode = 'driving' | 'walking';
 export type StoryLength = 'short' | 'medium' | 'long';
@@ -62,6 +63,52 @@ export type StoryRequest = {
 
   /** Force a particular subject (from the debug panel). */
   subjectId?: string;
+
+  /** Which Claude model to tell it with, and how hard it thinks; the deployment's settings when left out. */
+  model?: string;
+  effort?: Effort;
+};
+
+/** What telling a story took, and what it cost at list prices: everything the API says about the call. */
+export type StoryUsage = {
+  /** The model asked, and the one that answered: another, when a declined story was retried on a fallback. */
+  model: string;
+  servedBy: string;
+  effort: Effort;
+  inputTokens: number;
+
+  /** Including the model's thinking, which is billed as output. */
+  outputTokens: number;
+
+  /** How many of the output tokens were thinking, when the API says. */
+  thinkingTokens?: number;
+
+  /** Prompt tokens written to and read from the cache. */
+  cacheWriteTokens: number;
+  cacheReadTokens: number;
+
+  /** Each model's share, when more than one answered (a fallback after a decline). */
+  attempts?: (TokenCountsByModel & { type: string })[];
+  serviceTier?: string;
+  speed?: string;
+  inferenceGeo?: string;
+  stopReason?: string;
+
+  /** Milliseconds from asking to the first words of the story, and to its end. */
+  msToFirstText?: number;
+  msTotal: number;
+
+  /** At list prices (shared/models.ts), each attempt at its own model's; missing for a model not listed. */
+  costUsd?: number;
+};
+
+/** One model's tokens in a call. */
+export type TokenCountsByModel = {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheWriteTokens: number;
+  cacheReadTokens: number;
 };
 
 /** Newline-delimited JSON events streamed back from POST /api/story. */
@@ -70,6 +117,7 @@ export type StoryEvent =
   | { type: 'subject'; subject: ScoredCandidate }
   | { type: 'title'; title: string }
   | { type: 'text'; delta: string }
+  | { type: 'usage'; usage: StoryUsage }
   | { type: 'done' }
   | { type: 'error'; message: string };
 
@@ -98,6 +146,13 @@ export type Route = {
 
 /** What a deployment can do, which depends on its keys and settings (GET /api/capabilities). */
 export type Capabilities = {
+  story?: {
+    /** The models and effort levels a story can be told with, and the deployment's own choice. Missing only before a deployment answers. */
+    models: { id: string; label: string }[];
+    efforts: Effort[];
+    defaultModel: string;
+    defaultEffort: Effort;
+  };
   voice: {
     /** Whether it can speak in OpenAI voices (POST /api/tts): only when it has an OpenAI key. */
     server: boolean;
