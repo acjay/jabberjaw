@@ -38,14 +38,14 @@ export class GpsSource implements LocationSource {
     if (!('geolocation' in navigator)) return onError('This browser has no geolocation.');
 
     this.watchId = navigator.geolocation.watchPosition(
-      (p) => {
+      (position) => {
         const fix: Fix = {
-          lat: p.coords.latitude,
-          lon: p.coords.longitude,
-          accuracy: p.coords.accuracy,
-          heading: p.coords.heading ?? undefined,
-          speed: p.coords.speed ?? undefined,
-          time: p.timestamp,
+          lat: position.coords.latitude,
+          lon: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+          heading: position.coords.heading ?? undefined,
+          speed: position.coords.speed ?? undefined,
+          time: position.timestamp,
         };
 
         const anchor = this.anchor;
@@ -65,7 +65,7 @@ export class GpsSource implements LocationSource {
         else this.heading = fix.heading;
         onFix(fix);
       },
-      (e) => onError(e.code === e.PERMISSION_DENIED ? 'Location permission was denied.' : e.message),
+      (error) => onError(error.code === error.PERMISSION_DENIED ? 'Location permission was denied.' : error.message),
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 30_000 },
     );
   }
@@ -88,27 +88,27 @@ export class SimSource implements LocationSource {
   ) {}
 
   start(onFix: (fix: Fix) => void) {
-    const pts = this.route.points.map(([lat, lon]) => ({ lat, lon }));
+    const points = this.route.points.map(([lat, lon]) => ({ lat, lon }));
     let leg = 0;
     let along = 0; // meters into the current leg
     const tick = () => {
       along += this.route.speed * this.speedup;
-      while (leg < pts.length - 1 && along > distanceM(pts[leg], pts[leg + 1])) {
-        along -= distanceM(pts[leg], pts[leg + 1]);
+      while (leg < points.length - 1 && along > distanceM(points[leg], points[leg + 1])) {
+        along -= distanceM(points[leg], points[leg + 1]);
         leg++;
       }
 
-      if (leg >= pts.length - 1) {
+      if (leg >= points.length - 1) {
         // End of the route: stay parked at the last point.
-        onFix({ ...pts[pts.length - 1], speed: 0, time: Date.now(), accuracy: 5 });
+        onFix({ ...points[points.length - 1], speed: 0, time: Date.now(), accuracy: 5 });
         return;
       }
 
-      const a = pts[leg];
-      const b = pts[leg + 1];
+      const legStart = points[leg];
+      const legEnd = points[leg + 1];
       onFix({
-        ...lerp(a, b, along / distanceM(a, b)),
-        heading: bearingDeg(a, b),
+        ...lerp(legStart, legEnd, along / distanceM(legStart, legEnd)),
+        heading: bearingDeg(legStart, legEnd),
         speed: this.route.speed,
         accuracy: 5,
         time: Date.now(),

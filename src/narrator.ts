@@ -89,8 +89,8 @@ export class Narrator {
     // Server speech: a few sentences at a time, for smoother delivery and fewer requests.
     const minChars = this.voice.engine === 'server' ? 220 : 1;
     let cut = 0;
-    for (const m of this.buffer.matchAll(SENTENCE_END)) {
-      const end = m.index! + m[0].length;
+    for (const sentenceEnd of this.buffer.matchAll(SENTENCE_END)) {
+      const end = sentenceEnd.index! + sentenceEnd[0].length;
       if (end - cut >= minChars || this.voice.engine === 'browser') {
         this.enqueue(this.buffer.slice(cut, end));
         cut = end;
@@ -170,8 +170,8 @@ export class Narrator {
       if (!res.ok) throw new Error(`TTS ${res.status}`);
 
       return URL.createObjectURL(await res.blob());
-    } catch (e) {
-      if (!this.fetches.signal.aborted) console.warn('Server TTS failed; falling back to browser voice', e);
+    } catch (error) {
+      if (!this.fetches.signal.aborted) console.warn('Server TTS failed; falling back to browser voice', error);
       return undefined;
     }
   }
@@ -203,17 +203,17 @@ export class Narrator {
       this.audio.onerror = done;
       if (!this.paused) this.audio.play().catch(done);
     } else {
-      const u = new SpeechSynthesisUtterance(chunk.text);
-      u.rate = this.voice.rate;
-      const voice = speechSynthesis.getVoices().find((v) => v.voiceURI === this.voice.browserVoice);
+      const utterance = new SpeechSynthesisUtterance(chunk.text);
+      utterance.rate = this.voice.rate;
+      const voice = speechSynthesis.getVoices().find((candidate) => candidate.voiceURI === this.voice.browserVoice);
       if (voice) {
-        u.voice = voice;
-        u.lang = voice.lang;
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
       }
 
-      u.onend = done;
-      u.onerror = done;
-      speechSynthesis.speak(u);
+      utterance.onend = done;
+      utterance.onerror = done;
+      speechSynthesis.speak(utterance);
     }
   }
 
@@ -224,7 +224,7 @@ export class Narrator {
   private resolveFinished() {
     const waiters = this.finishWaiters;
     this.finishWaiters = [];
-    waiters.forEach((w) => w());
+    waiters.forEach((resolve) => resolve());
   }
 }
 
@@ -234,7 +234,7 @@ function silentWav(): string {
   const bytes = new Uint8Array(44 + samples);
   const view = new DataView(bytes.buffer);
   const ascii = (offset: number, text: string) =>
-    [...text].forEach((ch, i) => view.setUint8(offset + i, ch.charCodeAt(0)));
+    [...text].forEach((character, index) => view.setUint8(offset + index, character.charCodeAt(0)));
   ascii(0, 'RIFF');
   view.setUint32(4, 36 + samples, true);
   ascii(8, 'WAVEfmt ');
