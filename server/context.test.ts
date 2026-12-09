@@ -57,7 +57,7 @@ describe('parseGeosearch + mergeCandidates', () => {
   });
 
   it('drops disambiguation pages and pages without coordinates', () => {
-    expect(articles.map((a) => a.name)).toEqual(['Metuchen, New Jersey', 'Metuchen station']);
+    expect(articles.map((article) => article.name)).toEqual(['Metuchen, New Jersey', 'Metuchen station']);
   });
 
   it("folds the town's own article into the town candidate instead of listing it twice", () => {
@@ -65,11 +65,11 @@ describe('parseGeosearch + mergeCandidates', () => {
       ...articles,
     ]);
 
-    const town = merged.find((c) => c.kind === 'town')!;
+    const town = merged.find((candidate) => candidate.kind === 'town')!;
     expect(town.id).toBe('place:town:Metuchen');
     expect(town.articleBytes).toBe(90_000);
     expect(town.wikiTitles).toEqual(['Metuchen, New Jersey']);
-    expect(merged.filter((c) => c.name.startsWith('Metuchen, New Jersey'))).toHaveLength(0);
-    expect(merged.map((c) => c.kind)).toEqual(['town', 'county', 'state', 'wikipedia']);
+    expect(merged.filter((candidate) => candidate.name.startsWith('Metuchen, New Jersey'))).toHaveLength(0);
+    expect(merged.map((candidate) => candidate.kind)).toEqual(['town', 'county', 'state', 'wikipedia']);
   });
 });
