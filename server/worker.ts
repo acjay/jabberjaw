@@ -47,17 +47,17 @@ function handleStory(body: StoryRequest): Response {
         const scored = scoreCandidates(candidates, body);
         send({ type: 'context', placeLine: place.line, candidates: scored.slice(0, 15) });
 
-        const chosen = scored.find((c) => c.id === body.subjectId) ?? scored[0];
+        const chosen = scored.find((candidate) => candidate.id === body.subjectId) ?? scored[0];
         if (!chosen) throw new Error('Nothing nearby to talk about yet.');
 
         const subject = { ...chosen, ...(await enrich(chosen)) };
         send({ type: 'subject', subject: { ...subject, extract: undefined } });
 
         for await (const event of tellStory(body, place, subject, abort.signal)) send(event);
-      } catch (e) {
+      } catch (error) {
         if (!abort.signal.aborted) {
-          console.error('[story]', e);
-          send({ type: 'error', message: e instanceof Error ? e.message : String(e) });
+          console.error('[story]', error);
+          send({ type: 'error', message: error instanceof Error ? error.message : String(error) });
         }
       }
 
@@ -80,8 +80,8 @@ async function handleGeocode(query: string): Promise<Response> {
   try {
     const spot = await geocode(query);
     return spot ? Response.json(spot) : new Response('Not found', { status: 404 });
-  } catch (e) {
-    console.error('[geocode]', e);
+  } catch (error) {
+    console.error('[geocode]', error);
     return new Response('Geocoding failed', { status: 502 });
   }
 }

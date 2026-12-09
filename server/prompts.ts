@@ -28,13 +28,13 @@ Begin your response with a line in the form
 TITLE: <a plain, descriptive title of under ten words>
 then a blank line, then the story itself.`;
 
-function relativeDirection(c: Candidate, heading?: number): string | undefined {
-  if (c.bearing == null || c.distanceM == null || c.distanceM < 60) return undefined;
+function relativeDirection(candidate: Candidate, heading?: number): string | undefined {
+  if (candidate.bearing == null || candidate.distanceM == null || candidate.distanceM < 60) return undefined;
 
-  if (heading == null) return `to the ${compassWord(c.bearing)}`;
+  if (heading == null) return `to the ${compassWord(candidate.bearing)}`;
 
-  const diff = ((c.bearing - heading + 540) % 360) - 180; // −180..180, negative = left
-  const abs = angleDiff(c.bearing, heading);
+  const diff = ((candidate.bearing - heading + 540) % 360) - 180; // −180..180, negative = left
+  const abs = angleDiff(candidate.bearing, heading);
   if (abs <= 35) return 'ahead';
 
   if (abs >= 145) return 'behind';
@@ -43,10 +43,11 @@ function relativeDirection(c: Candidate, heading?: number): string | undefined {
   return abs <= 70 ? `ahead on the ${side}` : abs >= 110 ? `behind on the ${side}` : `off to the ${side}`;
 }
 
-function distancePhrase(m: number, walking: boolean): string {
-  if (walking || m < 800) return `${Math.round(m / 10) * 10} meters (${Math.round((m * 3.281) / 50) * 50} feet)`;
+function distancePhrase(meters: number, walking: boolean): string {
+  if (walking || meters < 800)
+    return `${Math.round(meters / 10) * 10} meters (${Math.round((meters * 3.281) / 50) * 50} feet)`;
 
-  const miles = m / 1609;
+  const miles = meters / 1609;
   return `${miles < 2 ? miles.toFixed(1) : Math.round(miles)} miles`;
 }
 
@@ -99,23 +100,23 @@ export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candi
     );
   }
 
-  const sameSubject = req.told.filter((t) => t.subjectId === subject.id).map((t) => t.title);
+  const sameSubject = req.told.filter((told) => told.subjectId === subject.id).map((told) => told.title);
   if (sameSubject.length) {
     lines.push(
       '',
       '## Already told about this subject',
       'Pick a clearly different angle from these:',
-      ...sameSubject.map((t) => `- ${t}`),
+      ...sameSubject.map((title) => `- ${title}`),
     );
   }
 
-  const recent = req.told.filter((t) => t.subjectId !== subject.id).slice(0, 8);
+  const recent = req.told.filter((told) => told.subjectId !== subject.id).slice(0, 8);
   if (recent.length) {
     lines.push(
       '',
       '## Recent stories on this trip',
       "Don't repeat their facts; a brief callback is fine if it genuinely connects:",
-      ...recent.map((t) => `- ${t.title} (${t.subjectName})`),
+      ...recent.map((told) => `- ${told.title} (${told.subjectName})`),
     );
   }
 

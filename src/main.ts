@@ -27,25 +27,25 @@ const START_DISTANCE_M = 30;
 /** After an error, wait this long before trying again. */
 const RETRY_MS = 15_000;
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const ui = {
-  status: $('status'),
-  intro: $('intro'),
-  error: $('error'),
-  now: $('now'),
-  subject: $('subject'),
-  title: $('title'),
-  transcript: $('transcript'),
-  start: $<HTMLButtonElement>('start'),
-  pause: $<HTMLButtonElement>('pause'),
-  skip: $<HTMLButtonElement>('skip'),
-  stop: $<HTMLButtonElement>('stop'),
-  talkNow: $<HTMLButtonElement>('talk-now'),
-  settings: $<HTMLFormElement>('settings'),
-  stats: $('stats'),
-  place: $('place'),
-  candidates: $('candidates').querySelector('tbody')!,
-  history: $('history'),
+  status: byId('status'),
+  intro: byId('intro'),
+  error: byId('error'),
+  now: byId('now'),
+  subject: byId('subject'),
+  title: byId('title'),
+  transcript: byId('transcript'),
+  start: byId<HTMLButtonElement>('start'),
+  pause: byId<HTMLButtonElement>('pause'),
+  skip: byId<HTMLButtonElement>('skip'),
+  stop: byId<HTMLButtonElement>('stop'),
+  talkNow: byId<HTMLButtonElement>('talk-now'),
+  settings: byId<HTMLFormElement>('settings'),
+  stats: byId('stats'),
+  place: byId('place'),
+  candidates: byId('candidates').querySelector('tbody')!,
+  history: byId('history'),
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -90,12 +90,12 @@ function travelMode(): TravelMode {
   if (settings.mode !== 'auto') return settings.mode;
 
   // Driving if we've gone faster than a brisk jog at any point in the last minute.
-  const fastest = Math.max(0, ...recentFixes.map((f) => f.speed ?? 0));
+  const fastest = Math.max(0, ...recentFixes.map((recent) => recent.speed ?? 0));
   return fastest > 3.5 ? 'driving' : 'walking';
 }
 
-function setPhase(p: Phase, label?: string) {
-  phase = p;
+function setPhase(next: Phase, label?: string) {
+  phase = next;
   const labels: Record<Phase, string> = {
     off: 'Off',
     waiting: 'Waiting for you to get moving',
@@ -104,13 +104,13 @@ function setPhase(p: Phase, label?: string) {
     resting: 'Taking a breath',
   };
 
-  ui.status.textContent = paused ? 'Paused' : (label ?? labels[p]);
-  ui.status.dataset.state = p;
-  const on = p !== 'off';
+  ui.status.textContent = paused ? 'Paused' : (label ?? labels[next]);
+  ui.status.dataset.state = next;
+  const on = next !== 'off';
   ui.start.hidden = on;
   ui.pause.hidden = ui.skip.hidden = ui.stop.hidden = !on;
   ui.pause.textContent = paused ? 'Resume' : 'Pause';
-  ui.talkNow.hidden = p !== 'waiting';
+  ui.talkNow.hidden = next !== 'waiting';
   ui.intro.hidden = on || !ui.now.hidden;
   renderStats();
 }
@@ -122,8 +122,8 @@ function showError(message?: string) {
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
-    const t = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
   });
 
 /** Resolves once not paused (or the signal aborts). */
@@ -165,7 +165,7 @@ async function start() {
 
 /** The source the settings ask for, or none if the spot to try can't be found. */
 async function locationSource(): Promise<LocationSource | undefined> {
-  const route = ROUTES.find((r) => r.id === settings.source);
+  const route = ROUTES.find((simulated) => simulated.id === settings.source);
   if (route) return new SimSource(route, settings.simSpeedup);
 
   if (settings.source !== 'spot') return new GpsSource();
@@ -173,8 +173,8 @@ async function locationSource(): Promise<LocationSource | undefined> {
   setPhase('looking', 'Finding the spot…');
   try {
     spot = await findSpot(settings.spot);
-  } catch (e) {
-    showError(e instanceof Error ? e.message : String(e));
+  } catch (error) {
+    showError(error instanceof Error ? error.message : String(error));
     stop();
     return undefined;
   }
@@ -183,10 +183,10 @@ async function locationSource(): Promise<LocationSource | undefined> {
   return new SpotSource(spot, settings.mode === 'walking' ? 'walking' : 'driving', heading);
 }
 
-function onFix(f: Fix) {
-  fix = f;
-  startFix ??= f;
-  recentFixes = [...recentFixes.filter((r) => f.time - r.time < 60_000), f];
+function onFix(next: Fix) {
+  fix = next;
+  startFix ??= next;
+  recentFixes = [...recentFixes.filter((recent) => next.time - recent.time < 60_000), next];
   if (phase === 'waiting' && hasMoved()) wakeUp();
   renderStats();
 }
@@ -212,8 +212,8 @@ async function runLoop(mySession: number) {
     let ok = false;
     try {
       ok = await tellStory(signal, subjectId);
-    } catch (e) {
-      if (!signal.aborted) showError(`Couldn't get a story: ${e instanceof Error ? e.message : e}`);
+    } catch (error) {
+      if (!signal.aborted) showError(`Couldn't get a story: ${error instanceof Error ? error.message : error}`);
     }
 
     if (!live()) break;
@@ -303,29 +303,29 @@ async function tellStory(signal: AbortSignal, subjectId?: string): Promise<boole
   if (signal.aborted) return false;
 
   narrator.end();
-  await Promise.race([narrator.finished(), new Promise((r) => signal.addEventListener('abort', r))]);
+  await Promise.race([narrator.finished(), new Promise((resolve) => signal.addEventListener('abort', resolve))]);
   return told && !failed;
 }
 
 async function* readEvents(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  let buf = '';
+  let buffer = '';
   try {
     while (!signal.aborted) {
       const { value, done } = await reader.read();
       if (done) break;
 
-      buf += decoder.decode(value, { stream: true });
-      let nl;
-      while ((nl = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, nl).trim();
-        buf = buf.slice(nl + 1);
+      buffer += decoder.decode(value, { stream: true });
+      let newline;
+      while ((newline = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
         if (line) yield JSON.parse(line) as StoryEvent;
       }
     }
-  } catch (e) {
-    if (!signal.aborted) throw e;
+  } catch (error) {
+    if (!signal.aborted) throw error;
   }
 }
 
@@ -397,9 +397,12 @@ function updateMediaSession(title: string, subject?: string) {
 // ---------------------------------------------------------------------------------------------
 // Rendering
 
-function describeSubject(s: ScoredCandidate): string {
-  const kind = s.kind === 'wikipedia' ? s.description : `the ${s.kind} you're ${s.kind === 'road' ? 'on' : 'in'}`;
-  return [s.name, kind].filter(Boolean).join(' · ');
+function describeSubject(subject: ScoredCandidate): string {
+  const kind =
+    subject.kind === 'wikipedia'
+      ? subject.description
+      : `the ${subject.kind} you're ${subject.kind === 'road' ? 'on' : 'in'}`;
+  return [subject.name, kind].filter(Boolean).join(' · ');
 }
 
 function renderStats() {
@@ -419,7 +422,7 @@ function renderStats() {
     if (startFix && phase === 'waiting') rows.push(['Moved', `${Math.round(distanceM(fix, startFix))} m`]);
   }
 
-  ui.stats.replaceChildren(...rows.flatMap(([k, v]) => [el('dt', k), el('dd', v)]));
+  ui.stats.replaceChildren(...rows.flatMap(([label, value]) => [el('dt', label), el('dd', value)]));
 }
 
 function sourceLabel(): string {
@@ -433,46 +436,52 @@ function sourceLabel(): string {
 function renderCandidates(placeLine: string, candidates: ScoredCandidate[]) {
   ui.place.textContent = placeLine;
   ui.candidates.replaceChildren(
-    ...candidates.map((c) => {
-      const tr = el('tr');
-      tr.dataset.id = c.id;
+    ...candidates.map((candidate) => {
+      const row = el('tr');
+      row.dataset.id = candidate.id;
       const name = el('td');
-      const link = c.url ? Object.assign(el('a', c.name), { href: c.url, target: '_blank' }) : el('span', c.name);
+      const link = candidate.url
+        ? Object.assign(el('a', candidate.name), { href: candidate.url, target: '_blank' })
+        : el('span', candidate.name);
       name.append(
         link,
-        el('div', `${c.kind}${c.description ? ` · ${c.description}` : ''}`, 'why'),
-        el('div', c.why, 'why'),
+        el('div', `${candidate.kind}${candidate.description ? ` · ${candidate.description}` : ''}`, 'why'),
+        el('div', candidate.why, 'why'),
       );
 
-      const dist = el('td', c.distanceM != null ? `${(c.distanceM / 1000).toFixed(1)} km` : 'here', 'num');
-      const score = el('td', c.score.toFixed(2), 'num');
-      const btn = el('button', 'Tell', 'small');
-      btn.onclick = () => tellAbout(c.id);
+      const dist = el(
+        'td',
+        candidate.distanceM != null ? `${(candidate.distanceM / 1000).toFixed(1)} km` : 'here',
+        'num',
+      );
+      const score = el('td', candidate.score.toFixed(2), 'num');
+      const button = el('button', 'Tell', 'small');
+      button.onclick = () => tellAbout(candidate.id);
       const action = el('td');
-      action.append(btn);
-      tr.append(name, dist, score, action);
-      return tr;
+      action.append(button);
+      row.append(name, dist, score, action);
+      return row;
     }),
   );
 }
 
 function markChosen(id: string) {
-  for (const tr of ui.candidates.querySelectorAll('tr')) tr.classList.toggle('chosen', tr.dataset.id === id);
+  for (const row of ui.candidates.querySelectorAll('tr')) row.classList.toggle('chosen', row.dataset.id === id);
 }
 
 function renderHistory() {
   ui.history.replaceChildren(
     ...loadHistory()
       .slice(0, 30)
-      .map((t) => el('li', `${t.title} — ${t.subjectName}`)),
+      .map((told) => el('li', `${told.title} — ${told.subjectName}`)),
   );
 }
 
 function el(tag: string, text?: string, className?: string) {
-  const e = document.createElement(tag);
-  if (text != null) e.textContent = text;
-  if (className) e.className = className;
-  return e;
+  const element = document.createElement(tag);
+  if (text != null) element.textContent = text;
+  if (className) element.className = className;
+  return element;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -482,17 +491,17 @@ function populateSettings(config: { tts: boolean; voices: string[] }) {
   const form = ui.settings;
   const select = (name: string) => form.elements.namedItem(name) as HTMLSelectElement;
 
-  for (const r of ROUTES) select('source').add(new Option(`Simulate: ${r.name}`, r.id));
-  for (const v of config.voices) select('serverVoice').add(new Option(v, v));
+  for (const route of ROUTES) select('source').add(new Option(`Simulate: ${route.name}`, route.id));
+  for (const voice of config.voices) select('serverVoice').add(new Option(voice, voice));
   const serverOption = select('engine').querySelector<HTMLOptionElement>('[value="server"]')!;
   serverOption.disabled = !config.tts;
   if (!config.tts && settings.engine === 'server') settings.engine = 'browser';
 
   const fillVoices = () => {
-    const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith('en'));
+    const voices = speechSynthesis.getVoices().filter((voice) => voice.lang.startsWith('en'));
     select('browserVoice').replaceChildren(
       new Option('Default', ''),
-      ...voices.map((v) => new Option(`${v.name} (${v.lang})`, v.voiceURI)),
+      ...voices.map((voice) => new Option(`${voice.name} (${voice.lang})`, voice.voiceURI)),
     );
 
     select('browserVoice').value = settings.browserVoice ?? '';
@@ -503,7 +512,7 @@ function populateSettings(config: { tts: boolean; voices: string[] }) {
 
   // ?sim=<route id> picks a simulated route, handy for sharing a demo link.
   const sim = new URLSearchParams(location.search).get('sim');
-  if (sim && ROUTES.some((r) => r.id === sim)) settings.source = sim;
+  if (sim && ROUTES.some((route) => route.id === sim)) settings.source = sim;
 
   // ?at=<place or coordinates> tries the app at a spot, and &mode=walking or driving sets the trip.
   const at = new URLSearchParams(location.search).get('at');
@@ -549,13 +558,14 @@ function populateSettings(config: { tts: boolean; voices: string[] }) {
 }
 
 function syncSettingsVisibility() {
-  for (const e of ui.settings.querySelectorAll<HTMLElement>('[data-engine]')) {
-    e.hidden = e.dataset.engine !== settings.engine;
+  for (const element of ui.settings.querySelectorAll<HTMLElement>('[data-engine]')) {
+    element.hidden = element.dataset.engine !== settings.engine;
   }
 
-  const isRoute = ROUTES.some((r) => r.id === settings.source);
-  for (const e of ui.settings.querySelectorAll<HTMLElement>('[data-sim]')) e.hidden = !isRoute;
-  for (const e of ui.settings.querySelectorAll<HTMLElement>('[data-spot]')) e.hidden = settings.source !== 'spot';
+  const isRoute = ROUTES.some((route) => route.id === settings.source);
+  for (const element of ui.settings.querySelectorAll<HTMLElement>('[data-sim]')) element.hidden = !isRoute;
+  for (const element of ui.settings.querySelectorAll<HTMLElement>('[data-spot]'))
+    element.hidden = settings.source !== 'spot';
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -566,7 +576,7 @@ ui.pause.onclick = togglePause;
 ui.skip.onclick = skip;
 ui.stop.onclick = stop;
 ui.talkNow.onclick = () => wakeUp();
-$('clear-history').onclick = () => {
+byId('clear-history').onclick = () => {
   if (confirm("Forget every story you've heard? They may be told again.")) {
     clearHistory();
     renderHistory();
@@ -574,7 +584,7 @@ $('clear-history').onclick = () => {
 };
 
 fetch('/api/config')
-  .then((r) => r.json())
+  .then((response) => response.json())
   .catch(() => ({ tts: false, voices: [] }))
   .then(populateSettings);
 renderHistory();

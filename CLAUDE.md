@@ -32,6 +32,7 @@ The shared workflow (below) refers to these.
 
 - **Document each module's main entry points:** what they do, what they take, and how they fail.
 - **Blank lines:** before every comment (unless it opens a block), after every early `return`, `continue`, `break` or `throw`, and between logical chunks of code.
+- **No single-letter names**, not even in a lambda or a `catch`: name a variable for what it holds, e.g. `candidate`, `error`, `fraction`.
 - **Prefer `type` to `interface`**, e.g. `type Fix = LatLon & { … }` rather than `interface Fix extends LatLon`.
 
 ## Shared workflow
