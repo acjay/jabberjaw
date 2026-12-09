@@ -28,7 +28,13 @@
   "workers_dev": true,
   "preview_urls": true,
 
-  // Required by `wrangler preview` (Worker Previews, the preview builds for branches).
-  // Empty: previews use the same settings as production.
-  "previews": {},
+  // Settings for `wrangler preview` (Worker Previews, the preview builds for branches).
+  // Previews don't inherit `vars`: they get only what's here, so keep these in step with `vars`
+  // above.
+  "previews": {
+    "vars": {
+      "JABBERJAW_MODEL": "claude-opus-5-5",
+      "JABBERJAW_EFFORT": "low",
+    },
+  },
 }
