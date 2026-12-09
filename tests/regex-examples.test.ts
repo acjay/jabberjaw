@@ -30,6 +30,7 @@ describe('regular expressions’ examples', async () => {
   for (const file of files) {
     await import(pathToFileURL(file).href);
   }
+
   const patterns = allRegexExamples();
 
   it('are found, every one', () => {

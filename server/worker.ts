@@ -21,7 +21,9 @@ export default {
     if (pathname === '/api/inspect' || pathname.startsWith('/api/inspect/')) return handleInspect(url);
 
     if (request.method === 'POST' && pathname === '/api/story') return handleStory(await request.json());
+
     if (request.method === 'POST' && pathname === '/api/tts') return handleTts(await request.json());
+
     if (pathname === '/api/config') return Response.json({ tts: ttsAvailable(), voices: TTS_VOICES });
 
     return new Response('Not found', { status: 404 });

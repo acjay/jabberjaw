@@ -22,6 +22,7 @@ export type VoiceSettings = {
 
 type Chunk = {
   text: string;
+
   /** Server engine: the audio, fetched ahead of time. */
   audio?: Promise<string | undefined>;
 };
@@ -59,6 +60,7 @@ export class Narrator {
   unlock() {
     speechSynthesis.cancel();
     speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(''), { volume: 0 }));
+
     // A tiny silent clip, so the <audio> element is blessed for later playback too.
     this.audio.src = silentWav();
     this.audio.play().catch(() => {});
@@ -82,6 +84,7 @@ export class Narrator {
   /** Feed more story text as it streams in. */
   push(text: string) {
     this.buffer += text;
+
     // Browser speech: one sentence at a time (long utterances get cut off in some browsers).
     // Server speech: a few sentences at a time, for smoother delivery and fewer requests.
     const minChars = this.voice.engine === 'server' ? 220 : 1;
@@ -93,6 +96,7 @@ export class Narrator {
         cut = end;
       }
     }
+
     this.buffer = this.buffer.slice(cut);
   }
 
@@ -147,6 +151,7 @@ export class Narrator {
   private enqueue(text: string) {
     text = text.trim();
     if (!text) return;
+
     const chunk: Chunk = { text };
     if (this.voice.engine === 'server') chunk.audio = this.fetchAudio(text);
     this.queue.push(chunk);
@@ -161,7 +166,9 @@ export class Narrator {
         body: JSON.stringify({ text, voice: this.voice.serverVoice }),
         signal: this.fetches.signal,
       });
+
       if (!res.ok) throw new Error(`TTS ${res.status}`);
+
       return URL.createObjectURL(await res.blob());
     } catch (e) {
       if (!this.fetches.signal.aborted) console.warn('Server TTS failed; falling back to browser voice', e);
@@ -171,8 +178,10 @@ export class Narrator {
 
   private async playNext() {
     if (this.playing || this.paused) return;
+
     const chunk = this.queue.shift();
     if (!chunk) return this.maybeFinished();
+
     this.playing = true;
     this.current = chunk;
     const gen = this.generation;
@@ -181,6 +190,7 @@ export class Narrator {
 
     const done = () => {
       if (gen !== this.generation) return;
+
       if (url) URL.revokeObjectURL(url);
       this.playing = false;
       this.current = undefined;
@@ -200,6 +210,7 @@ export class Narrator {
         u.voice = voice;
         u.lang = voice.lang;
       }
+
       u.onend = done;
       u.onerror = done;
       speechSynthesis.speak(u);
