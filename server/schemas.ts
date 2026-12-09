@@ -1,0 +1,144 @@
+/**
+ * The API's inputs and outputs as Zod schemas. Each one validates a request (turning a bad one
+ * into a 400 that says what was wrong) and describes itself in the OpenAPI spec that the explorer
+ * at /api/inspect is built from. Each `satisfies` keeps a schema in step with its type in
+ * shared/types.ts, which the app uses without needing Zod.
+ */
+import { z } from '@hono/zod-openapi';
+import type { LatLon } from '../shared/geo.ts';
+import type { Candidate, ScoredCandidate, Spot, StoryRequest, Told } from '../shared/types.ts';
+
+/** Wikipedia's geosearch goes no farther. */
+export const MAX_RADIUS_M = 10_000;
+
+// ---------------------------------------------------------------------------------------------
+// Query parameters: strings in the URL, read into what the server works with.
+
+/** A point as maps copy it, `<lat>,<lon>`. */
+export const At = z
+  .string()
+  .transform((text, context): LatLon => {
+    const [lat, lon] = text.split(',').map((part) => Number(part.trim()));
+    if (text.split(',').length !== 2 || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+      context.addIssue({ code: 'custom', message: 'Give a point as at=<lat>,<lon>, e.g. at=36.3715,-121.9018.' });
+      return z.NEVER;
+    }
+
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      context.addIssue({ code: 'custom', message: `${lat}, ${lon} isn't on the globe.` });
+      return z.NEVER;
+    }
+
+    return { lat, lon };
+  })
+  .openapi({ description: 'A point, as maps copy it: latitude, then longitude.', example: '36.3715,-121.9018' });
+
+/** Meters to search around the point, capped at Wikipedia's 10 km. */
+export const Radius = z.coerce
+  .number({ message: "The radius isn't a distance in meters." })
+  .positive({ message: "The radius isn't a distance in meters." })
+  .transform((meters) => Math.min(meters, MAX_RADIUS_M))
+  .openapi({ description: 'Meters to search around the point, up to 10 km.', example: 2000 });
+
+export const Mode = z
+  .enum(['driving', 'walking'], { message: 'Use driving or walking.' })
+  .openapi({ description: 'How the traveler is getting around.' });
+
+export const Length = z
+  .enum(['short', 'medium', 'long'], { message: 'Use short, medium or long.' })
+  .openapi({ description: 'How long a story to ask for.' });
+
+/** Subject ids, comma-separated, as if each had already been told once. */
+export const ToldIds = z
+  .string()
+  .transform((text): Told[] =>
+    text
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean)
+      .map((subjectId) => ({ subjectId, subjectName: subjectId, title: '', at: 0 })),
+  )
+  .openapi({
+    description: 'Subject ids already told about, comma-separated, e.g. place:town:Metuchen,wiki:12345.',
+    example: '',
+  });
+
+// ---------------------------------------------------------------------------------------------
+// JSON bodies and responses.
+
+export const LatLonSchema = z
+  .object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) })
+  .openapi('LatLon') satisfies z.ZodType<LatLon>;
+
+export const CandidateSchema = z
+  .object({
+    id: z.string().openapi({ example: 'place:town:Metuchen' }),
+    name: z.string(),
+    kind: z.enum(['wikipedia', 'road', 'neighborhood', 'town', 'county', 'state']),
+    description: z.string().optional(),
+    extract: z.string().optional(),
+    location: LatLonSchema.optional(),
+    distanceM: z.number().optional(),
+    bearing: z.number().optional(),
+    articleBytes: z.number().optional(),
+    url: z.string().optional(),
+    wikiTitles: z.array(z.string()).optional(),
+  })
+  .openapi('Candidate') satisfies z.ZodType<Candidate>;
+
+export const ScoredCandidateSchema = CandidateSchema.extend({
+  score: z.number(),
+  why: z.string().openapi({ description: 'How the score was reached.' }),
+}).openapi('ScoredCandidate') satisfies z.ZodType<ScoredCandidate>;
+
+export const PlaceSchema = z
+  .object({
+    line: z.string(),
+    road: z
+      .object({ name: z.string(), ref: z.string().optional(), major: z.boolean(), wikipedia: z.string().optional() })
+      .optional(),
+    neighborhood: z.string().optional(),
+    town: z.string().optional(),
+    county: z.string().optional(),
+    state: z.string().optional(),
+    country: z.string().optional(),
+  })
+  .openapi('Place');
+
+export const SpotSchema = LatLonSchema.extend({ label: z.string() }).openapi('Spot') satisfies z.ZodType<Spot>;
+
+export const ToldSchema = z
+  .object({ subjectId: z.string(), subjectName: z.string(), title: z.string(), at: z.number() })
+  .openapi('Told') satisfies z.ZodType<Told>;
+
+export const StoryRequestSchema = z
+  .object({
+    position: LatLonSchema,
+    heading: z.number().optional(),
+    speed: z.number().optional(),
+    mode: Mode,
+    length: Length,
+    styleNotes: z.string().optional(),
+    told: z.array(ToldSchema),
+    subjectId: z.string().optional(),
+  })
+  .openapi('StoryRequest', {
+    example: {
+      position: { lat: 36.3715, lon: -121.9018 },
+      heading: 180,
+      speed: 20,
+      mode: 'driving',
+      length: 'short',
+      told: [],
+    },
+  }) satisfies z.ZodType<StoryRequest>;
+
+/** Each problem on its own line, after the field it's about, e.g. "mode: Use driving or walking." */
+export function describeIssues(error: z.ZodError): string {
+  return error.issues.map((issue) => (issue.path.length ? `${issue.path.join('.')}: ` : '') + issue.message).join('\n');
+}
+
+/** What a bad request gets back. */
+export const ErrorSchema = z
+  .object({ error: z.string(), help: z.string().openapi({ example: '/api/inspect' }) })
+  .openapi('Error');
