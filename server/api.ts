@@ -1,0 +1,231 @@
+/**
+ * Every /api route, declared with its inputs and outputs, so requests are validated before they
+ * reach a handler and the whole API is described in an OpenAPI spec (/api/openapi.json). The
+ * explorer at /api/inspect is Swagger UI on that spec: it lists every route, with forms to try it.
+ */
+import { swaggerUI } from '@hono/swagger-ui';
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
+import { HTTPException } from 'hono/http-exception';
+import type { StoryEvent, StoryRequest } from '../shared/types.ts';
+import { enrich, gatherSurroundings, geocode } from './context.ts';
+import { addInspectRoutes } from './inspect.ts';
+import { describeIssues, ErrorSchema, SpotSchema, StoryRequestSchema } from './schemas.ts';
+import { scoreCandidates, TUNING } from './select.ts';
+import { tellStory } from './story.ts';
+import { synthesize, TTS_VOICES, ttsAvailable } from './tts.ts';
+
+const TAG = 'The app';
+
+/** Where to look when a request isn't right. */
+const HELP = '/api/inspect';
+
+/**
+ * The entry point: the Worker hands it every /api request. A request that fails its schema
+ * answers 400 with what was wrong, as does a handler's `badInput`; an unknown path answers 404.
+ */
+export const api = new OpenAPIHono({
+  defaultHook: (result, context) => {
+    if (!result.success) return context.json({ error: describeIssues(result.error), help: HELP }, 400);
+  },
+});
+
+api.onError((error, context) => {
+  if (error instanceof HTTPException && error.status < 500) {
+    return context.json({ error: error.message, help: HELP }, error.status);
+  }
+
+  console.error('[api]', error);
+  return context.json({ error: 'Something went wrong on the server.', help: HELP }, 500);
+});
+
+api.notFound((context) => context.json({ error: 'No such endpoint.', help: HELP }, 404));
+
+// ---------------------------------------------------------------------------------------------
+// The app's own routes
+
+api.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/health',
+    tags: [TAG],
+    summary: 'Whether a deployment is up and its Worker is answering',
+    responses: {
+      200: { description: 'Up', content: { 'application/json': { schema: z.object({ ok: z.literal(true) }) } } },
+    },
+  }),
+  (context) => context.json({ ok: true as const }, 200),
+);
+
+api.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/config',
+    tags: [TAG],
+    summary: 'What the server offers the app',
+    description: 'Whether server speech is set up, and its voices.',
+    responses: {
+      200: {
+        description: 'The configuration',
+        content: { 'application/json': { schema: z.object({ tts: z.boolean(), voices: z.array(z.string()) }) } },
+      },
+    },
+  }),
+  (context) => context.json({ tts: ttsAvailable(), voices: TTS_VOICES }, 200),
+);
+
+api.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/story',
+    tags: [TAG],
+    summary: 'Pick a subject near the traveler and tell a story about it',
+    description:
+      'Streams newline-delimited JSON events: the scored candidates, the chosen subject, the title, then the text ' +
+      'as it arrives. Asks Claude, so it costs a little each time.',
+    request: { body: { required: true, content: { 'application/json': { schema: StoryRequestSchema } } } },
+    responses: {
+      // The media type goes in the description: the library treats any media type with "json" in
+      // its name as one JSON document, which the stream isn't.
+      200: { description: 'The story, as application/x-ndjson: one JSON event a line' },
+      400: { description: 'Not a valid story request', content: { 'application/json': { schema: ErrorSchema } } },
+    },
+  }),
+  (context) =>
+    context.body(storyStream(context.req.valid('json')), 200, {
+      'Content-Type': 'application/x-ndjson',
+      'Cache-Control': 'no-store',
+    }),
+);
+
+api.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/geocode',
+    tags: [TAG],
+    summary: 'Where a place is, by name',
+    description: "For trying the app at a spot of the listener's choosing.",
+    request: { query: z.object({ q: z.string().trim().min(1).openapi({ example: 'Bixby Creek Bridge' }) }) },
+    responses: {
+      200: { description: 'The best match', content: { 'application/json': { schema: SpotSchema } } },
+      400: { description: 'No place given', content: { 'application/json': { schema: ErrorSchema } } },
+      404: { description: 'No match', content: { 'application/json': { schema: ErrorSchema } } },
+      502: { description: 'The geocoder failed', content: { 'application/json': { schema: ErrorSchema } } },
+    },
+  }),
+  async (context) => {
+    const { q: query } = context.req.valid('query');
+
+    try {
+      const spot = await geocode(query);
+      if (!spot) return context.json({ error: `Couldn't find "${query}".`, help: HELP }, 404);
+
+      return context.json(spot, 200);
+    } catch (error) {
+      console.error('[geocode]', error);
+      return context.json({ error: 'Geocoding failed.', help: HELP }, 502);
+    }
+  },
+);
+
+api.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/tts',
+    tags: [TAG],
+    summary: 'Speak some text, via OpenAI',
+    description: 'Only when server speech is set up (see /api/config). Costs a little each time.',
+    request: {
+      body: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: z.object({
+              text: z.string().min(1).openapi({ example: 'Welcome to Jabberjaw!' }),
+              voice: z.string().openapi({ example: 'ash' }),
+            }),
+          },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'The speech',
+        content: { 'audio/mpeg': { schema: z.string().openapi({ format: 'binary' }) } },
+      },
+      404: { description: "Server speech isn't set up", content: { 'application/json': { schema: ErrorSchema } } },
+      502: { description: 'OpenAI failed', content: { 'application/json': { schema: ErrorSchema } } },
+    },
+  }),
+  async (context) => {
+    if (!ttsAvailable()) return context.json({ error: "Server speech isn't set up.", help: HELP }, 404);
+
+    const { text, voice } = context.req.valid('json');
+    const upstream = await synthesize(text, voice);
+    if (!upstream.ok || !upstream.body) {
+      console.error('[tts]', upstream.status, await upstream.text());
+      return context.json({ error: 'Speech failed.', help: HELP }, 502);
+    }
+
+    return new Response(upstream.body, { headers: { 'Content-Type': 'audio/mpeg' } });
+  },
+);
+
+// ---------------------------------------------------------------------------------------------
+// Trying the steps by hand, the spec, and the explorer
+
+addInspectRoutes(api);
+
+api.doc('/api/openapi.json', {
+  openapi: '3.0.0',
+  info: {
+    title: 'Jabberjaw',
+    version: '0.1.0',
+    description:
+      'Podcast-style stories about the places you pass. "Try the steps" runs each step of picking and telling a ' +
+      'story on its own, without calling Claude.',
+  },
+});
+
+api.get('/api/inspect', swaggerUI({ url: '/api/openapi.json' }));
+
+// ---------------------------------------------------------------------------------------------
+// The story stream
+
+/** Picks a subject near the traveler and streams a story about it as newline-delimited JSON. */
+function storyStream(body: StoryRequest): ReadableStream<Uint8Array> {
+  // Aborted when the listener skips or stops, which cancels the response stream.
+  const abort = new AbortController();
+  const encoder = new TextEncoder();
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: StoryEvent) => controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
+
+      try {
+        const { place, candidates } = await gatherSurroundings(body.position, TUNING.searchRadiusM[body.mode]);
+        const scored = scoreCandidates(candidates, body);
+        send({ type: 'context', placeLine: place.line, candidates: scored.slice(0, 15) });
+
+        const chosen = scored.find((candidate) => candidate.id === body.subjectId) ?? scored[0];
+        if (!chosen) throw new Error('Nothing nearby to talk about yet.');
+
+        const subject = { ...chosen, ...(await enrich(chosen)) };
+        send({ type: 'subject', subject: { ...subject, extract: undefined } });
+
+        for await (const event of tellStory(body, place, subject, abort.signal)) send(event);
+      } catch (error) {
+        if (!abort.signal.aborted) {
+          console.error('[story]', error);
+          send({ type: 'error', message: error instanceof Error ? error.message : String(error) });
+        }
+      }
+
+      if (!abort.signal.aborted) controller.close();
+    },
+    cancel() {
+      abort.abort();
+    },
+  });
+
+  return stream;
+}
