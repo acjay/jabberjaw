@@ -62,11 +62,13 @@ Open http://localhost:5173.
 Switch the page from **Live** to **Test** at the top (stop a trip first). Either of these works on a
 preview build too, which is the easiest way to hear real stories:
 
-- **A spot you pick.** Set **Try it** to **At a spot I pick**, then type a place
-  ("Bixby Creek Bridge", "Times Square") or coordinates as maps copy them (`36.3715, -121.9018`).
-  Pick a direction to face if you like: what's ahead then scores higher, as it would on a real
-  trip. The narrator stays there, telling one story after another, as if you were passing by.
-  A link does the same: `/?at=Bixby Creek Bridge`, or `/?at=Fenway Park&mode=walking`.
+- **A spot you pick.** Set **Try it** to **At a spot I pick**, and click (or tap) the map. A menu
+  asks how you're passing: **Walk here**, or **Drive here** at city or highway speed, heading one
+  of eight ways (what's ahead then scores higher, as on a real trip, and a faster driver's stories
+  reach farther). **Find** a place by name to jump there. Press **Start**, and the narrator stays
+  there, telling one story after another, as if you were passing by. A link does the same:
+  `/?at=Bixby Creek Bridge`, or `/?at=Fenway Park&mode=walking`. The map is
+  [Leaflet](https://leafletjs.com) with OpenStreetMap's tiles.
 - **A simulated route.** Set **Try it** to a simulated route, or open `/?sim=pch`. Routes include
   Highway 1 down to Big Sur, Route 66 into Flagstaff, US 1 in New Jersey, and walks through Lower
   Manhattan and Boston's Freedom Trail (all in `src/routes.ts`).

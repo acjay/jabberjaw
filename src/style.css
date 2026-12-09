@@ -256,3 +256,87 @@ tr.chosen td:first-child {
   font-size: 0.9rem;
   margin: 0.5rem 0 0;
 }
+
+/* Picking a spot on a map (Test mode). */
+.spot-picker {
+  display: grid;
+  gap: 0.5rem;
+}
+.place-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.place-search input {
+  flex: 1;
+}
+.place-search button {
+  flex: none;
+}
+.place-search .error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.85rem;
+}
+.spot-map {
+  height: 18rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--line);
+  /* Keeps Leaflet's panes under the page's own controls. */
+  z-index: 0;
+}
+.spot-summary {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.spot-icon {
+  display: grid;
+  place-items: center;
+}
+.spot-arrow {
+  display: block;
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+  text-shadow: 0 0 3px #000;
+}
+.spot-dot {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid #14161a;
+}
+
+/* The menu that opens where the map was clicked. */
+.spot-map .leaflet-popup-content-wrapper,
+.spot-map .leaflet-popup-tip {
+  background: var(--panel);
+  color: var(--text);
+}
+.pick-menu {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 11rem;
+}
+.pick-menu p {
+  margin: 0;
+  color: var(--muted);
+}
+.pick-menu button {
+  min-height: 2.5rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.5rem;
+}
+.compass {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.3rem;
+}
+.compass button {
+  padding: 0.4rem 0.25rem;
+  font-size: 0.85rem;
+}

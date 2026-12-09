@@ -25,7 +25,7 @@ function startingSettings(): Settings {
   const at = query.get('at');
   if (at) Object.assign(settings, { source: 'spot', testSource: 'spot', spot: at });
   const mode = query.get('mode');
-  if (mode === 'walking' || mode === 'driving') settings.mode = mode;
+  if (mode === 'walking' || mode === 'driving') Object.assign(settings, { mode, spotMode: mode });
 
   return settings;
 }

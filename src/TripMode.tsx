@@ -1,13 +1,12 @@
 /**
  * Live or Test, at the top of the page. Live follows the device's own location. Test tries the app
- * without going anywhere: at a spot you pick, or along a simulated route. The switch is locked
+ * without going anywhere: at a spot you pick on a map, or along a simulated route. The switch is locked
  * while a trip is on: stop first, then switch.
  */
 import { ROUTES } from './routes.ts';
 import { settingSetter } from './setting.ts';
+import { SpotPicker } from './SpotPicker.tsx';
 import type { Settings } from './store.ts';
-
-const HEADINGS = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'];
 
 type TripModeProps = {
   settings: Settings;
@@ -67,27 +66,7 @@ export function TripMode({ settings, running, onChange }: TripModeProps) {
             ))}
           </select>
         </label>
-        <label data-spot hidden={settings.source !== 'spot'}>
-          Place or coordinates
-          <input
-            name="spot"
-            type="text"
-            placeholder="e.g. Bixby Creek Bridge, or 36.3715, -121.9018"
-            value={settings.spot}
-            onChange={set('spot')}
-          />
-        </label>
-        <label data-spot hidden={settings.source !== 'spot'}>
-          Facing
-          <select name="spotHeading" value={settings.spotHeading} onChange={set('spotHeading')}>
-            <option value="">Any direction</option>
-            {HEADINGS.map((name, index) => (
-              <option key={name} value={String(index * 45)}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {settings.source === 'spot' && <SpotPicker settings={settings} onChange={onChange} />}
         <label data-sim hidden={!isRoute}>
           Simulation speed
           <select name="simSpeedup" value={settings.simSpeedup} onChange={set('simSpeedup', Number)}>
