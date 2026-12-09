@@ -30,17 +30,22 @@ then a blank line, then the story itself.`;
 
 function relativeDirection(c: Candidate, heading?: number): string | undefined {
   if (c.bearing == null || c.distanceM == null || c.distanceM < 60) return undefined;
+
   if (heading == null) return `to the ${compassWord(c.bearing)}`;
+
   const diff = ((c.bearing - heading + 540) % 360) - 180; // −180..180, negative = left
   const abs = angleDiff(c.bearing, heading);
   if (abs <= 35) return 'ahead';
+
   if (abs >= 145) return 'behind';
+
   const side = diff < 0 ? 'left' : 'right';
   return abs <= 70 ? `ahead on the ${side}` : abs >= 110 ? `behind on the ${side}` : `off to the ${side}`;
 }
 
 function distancePhrase(m: number, walking: boolean): string {
   if (walking || m < 800) return `${Math.round(m / 10) * 10} meters (${Math.round((m * 3.281) / 50) * 50} feet)`;
+
   const miles = m / 1609;
   return `${miles < 2 ? miles.toFixed(1) : Math.round(miles)} miles`;
 }
@@ -73,6 +78,7 @@ export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candi
     county: "This is the county they're in right now.",
     state: "This is the state they're in right now.",
   };
+
   if (kindNote[subject.kind]) lines.push(kindNote[subject.kind]!);
   if (subject.kind === 'wikipedia' && subject.distanceM != null) {
     const dir = relativeDirection(subject, req.heading);
@@ -102,6 +108,7 @@ export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candi
       ...sameSubject.map((t) => `- ${t}`),
     );
   }
+
   const recent = req.told.filter((t) => t.subjectId !== subject.id).slice(0, 8);
   if (recent.length) {
     lines.push(
@@ -117,6 +124,7 @@ export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candi
   if (walking) {
     lines.push("They're walking, so favor street-level detail: buildings, people, things they can see.");
   }
+
   if (req.styleNotes?.trim()) lines.push(`Style notes from the listener: ${req.styleNotes.trim()}`);
 
   return lines.join('\n');

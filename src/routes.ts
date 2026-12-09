@@ -5,6 +5,7 @@
 export type SimRoute = {
   id: string;
   name: string;
+
   /** Meters per second. */
   speed: number;
   points: [lat: number, lon: number][];

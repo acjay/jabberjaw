@@ -21,8 +21,11 @@ export default {
     if (pathname === '/api/inspect' || pathname.startsWith('/api/inspect/')) return handleInspect(url);
 
     if (request.method === 'POST' && pathname === '/api/story') return handleStory(await request.json());
+
     if (pathname === '/api/geocode') return handleGeocode(url.searchParams.get('q') ?? '');
+
     if (request.method === 'POST' && pathname === '/api/tts') return handleTts(await request.json());
+
     if (pathname === '/api/config') return Response.json({ tts: ttsAvailable(), voices: TTS_VOICES });
 
     return new Response('Not found', { status: 404 });
@@ -46,6 +49,7 @@ function handleStory(body: StoryRequest): Response {
 
         const chosen = scored.find((c) => c.id === body.subjectId) ?? scored[0];
         if (!chosen) throw new Error('Nothing nearby to talk about yet.');
+
         const subject = { ...chosen, ...(await enrich(chosen)) };
         send({ type: 'subject', subject: { ...subject, extract: undefined } });
 
@@ -72,6 +76,7 @@ function handleStory(body: StoryRequest): Response {
 /** A place name → where it is, for trying the app at a spot of the listener's choosing. */
 async function handleGeocode(query: string): Promise<Response> {
   if (!query.trim()) return new Response('Missing q', { status: 400 });
+
   try {
     const spot = await geocode(query);
     return spot ? Response.json(spot) : new Response('Not found', { status: 404 });

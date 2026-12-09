@@ -49,6 +49,7 @@ export async function gatherSurroundings(pos: LatLon, radiusM: number): Promise<
       return [] as Candidate[];
     }),
   ]);
+
   return { place, candidates: mergeCandidates(place, articles) };
 }
 
@@ -58,6 +59,7 @@ export function mergeCandidates(place: Place, articles: Candidate[]): Candidate[
   const state = place.state;
   const add = (kind: Candidate['kind'], name: string | undefined, wikiTitles: string[]) => {
     if (!name) return;
+
     // If geosearch already found this place's own article, promote it rather than duplicate it.
     const i = articles.findIndex((a) => wikiTitles.includes(a.name));
     const article = i >= 0 ? articles.splice(i, 1)[0] : undefined;
@@ -75,6 +77,7 @@ export function mergeCandidates(place: Place, articles: Candidate[]): Candidate[
       place.road.ref && place.road.ref !== place.road.name ? `${place.road.name} (${place.road.ref})` : place.road.name;
     add('road', label, place.road.wikipedia ? [place.road.wikipedia] : []);
   }
+
   add('neighborhood', place.neighborhood, [`${place.neighborhood}, ${place.town}`, `${place.neighborhood}, ${state}`]);
   add('town', place.town, [`${place.town}, ${state}`, `${place.town}`]);
   add('county', place.county, [`${place.county}, ${state}`]);
@@ -94,6 +97,7 @@ async function nominatimTurn() {
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastNominatimCall = Date.now();
 }
+
 const placeCache = new Map<string, Place>();
 
 const MAJOR_ROADS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'motorway_link', 'trunk_link']);
@@ -123,7 +127,9 @@ async function reverseGeocode(pos: LatLon): Promise<Place> {
     headers: { 'User-Agent': USER_AGENT },
     signal: AbortSignal.timeout(6000),
   });
+
   if (!res.ok) throw new Error(`Nominatim ${res.status}`);
+
   const place = parseNominatim(await res.json());
   placeCache.set(key, place);
   return place;
@@ -141,7 +147,9 @@ export async function geocode(query: string): Promise<Spot | undefined> {
     headers: { 'User-Agent': USER_AGENT },
     signal: AbortSignal.timeout(6000),
   });
+
   if (!res.ok) throw new Error(`Nominatim ${res.status}`);
+
   return parseSearch(await res.json());
 }
 
@@ -149,6 +157,7 @@ export async function geocode(query: string): Promise<Spot | undefined> {
 export function parseSearch(data: any): Spot | undefined {
   const first = Array.isArray(data) ? data[0] : undefined;
   if (!first) return undefined;
+
   // The full name runs down to the country and postcode; the first few parts say where it is.
   const label = String(first.display_name ?? first.name ?? '')
     .split(', ')
@@ -207,7 +216,9 @@ async function wikiQuery(params: Record<string, string>): Promise<any> {
     headers: { 'User-Agent': USER_AGENT },
     signal: AbortSignal.timeout(6000),
   });
+
   if (!res.ok) throw new Error(`Wikipedia ${res.status}`);
+
   return res.json();
 }
 
@@ -229,9 +240,11 @@ async function nearbyArticles(pos: LatLon, radiusM: number): Promise<Candidate[]
       prop: 'coordinates|description|info|pageprops',
       ppprop: 'disambiguation',
     });
+
     articles = parseGeosearch(data);
     articleCache.set(key, articles);
   }
+
   return articles.map((a) => ({
     ...a,
     distanceM: distanceM(pos, a.location!),
@@ -265,6 +278,7 @@ export function parseGeosearch(data: any): Candidate[] {
  */
 export async function enrich(subject: Candidate): Promise<Candidate> {
   if (subject.extract) return subject;
+
   const titles = subject.kind === 'wikipedia' ? [subject.name] : (subject.wikiTitles ?? []);
 
   for (const title of titles) {
@@ -281,8 +295,10 @@ export async function enrich(subject: Candidate): Promise<Candidate> {
         exsectionformat: 'plain',
         exchars: '6000', // intro plus some history is plenty to ground a few minutes of talk
       });
+
       const page = data?.query?.pages?.[0];
       if (!page || page.missing || (page.pageprops && 'disambiguation' in page.pageprops) || !page.extract) continue;
+
       return {
         ...subject,
         description: subject.description ?? page.description,
@@ -294,5 +310,6 @@ export async function enrich(subject: Candidate): Promise<Candidate> {
       console.warn(`Couldn't fetch Wikipedia extract for "${title}":`, e);
     }
   }
+
   return subject;
 }

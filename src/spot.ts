@@ -34,8 +34,11 @@ export async function findSpot(text: string): Promise<Spot> {
   if (typed) return typed;
 
   if (!text.trim()) throw new Error('Type a place or coordinates to try it at.');
+
   const res = await fetch(`/api/geocode?q=${encodeURIComponent(text)}`);
   if (res.status === 404) throw new Error(`Couldn't find “${text}” on the map.`);
+
   if (!res.ok) throw new Error(`Couldn't look up “${text}” (${res.status}).`);
+
   return (await res.json()) as Spot;
 }

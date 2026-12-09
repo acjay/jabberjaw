@@ -9,23 +9,29 @@ export type Candidate = {
   id: string;
   name: string;
   kind: 'wikipedia' | 'road' | 'neighborhood' | 'town' | 'county' | 'state';
+
   /** Short description, e.g. Wikipedia's "Borough in Middlesex County, New Jersey". */
   description?: string;
+
   /** Background facts handed to the LLM (e.g. the Wikipedia intro). */
   extract?: string;
   location?: LatLon;
   distanceM?: number;
+
   /** Bearing from the traveler to the candidate. */
   bearing?: number;
+
   /** Rough importance signal, e.g. Wikipedia article size in bytes. */
   articleBytes?: number;
   url?: string;
+
   /** Likely Wikipedia titles for area subjects, tried in order when fetching background. */
   wikiTitles?: string[];
 };
 
 export type ScoredCandidate = Candidate & {
   score: number;
+
   /** Human-readable breakdown of the score, for the debug panel. */
   why: string;
 };
@@ -39,16 +45,21 @@ export type Told = {
 
 export type StoryRequest = {
   position: LatLon;
+
   /** Direction of travel, if known. */
   heading?: number;
+
   /** Meters per second, if known. */
   speed?: number;
   mode: TravelMode;
   length: StoryLength;
+
   /** Free-form direction for the narrator ("more humor", "for kids", ...). */
   styleNotes?: string;
+
   /** Recently told stories, newest first. */
   told: Told[];
+
   /** Force a particular subject (from the debug panel). */
   subjectId?: string;
 };
