@@ -7,6 +7,7 @@ import { enrich, gatherSurroundings } from './context.ts';
 import { handleInspect } from './inspect.ts';
 import { scoreCandidates, TUNING } from './select.ts';
 import { tellStory } from './story.ts';
+import { synthesize, TTS_VOICES, ttsAvailable } from './tts.ts';
 
 export default {
   async fetch(request) {
@@ -20,6 +21,10 @@ export default {
     if (pathname === '/api/inspect' || pathname.startsWith('/api/inspect/')) return handleInspect(url, tellStory);
 
     if (request.method === 'POST' && pathname === '/api/story') return handleStory(await request.json());
+
+    if (request.method === 'POST' && pathname === '/api/tts') return handleTts(await request.json());
+
+    if (pathname === '/api/config') return Response.json({ tts: ttsAvailable(), voices: TTS_VOICES });
 
     return new Response('Not found', { status: 404 });
   },
@@ -64,4 +69,17 @@ function handleStory(body: StoryRequest): Response {
   return new Response(stream, {
     headers: { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' },
   });
+}
+
+/** Text → mp3, via OpenAI. */
+async function handleTts({ text, voice }: { text: string; voice: string }): Promise<Response> {
+  if (!ttsAvailable()) return new Response('TTS not configured', { status: 404 });
+
+  const upstream = await synthesize(text, voice);
+  if (!upstream.ok || !upstream.body) {
+    console.error('[tts]', upstream.status, await upstream.text());
+    return new Response('TTS failed', { status: 502 });
+  }
+
+  return new Response(upstream.body, { headers: { 'Content-Type': 'audio/mpeg' } });
 }

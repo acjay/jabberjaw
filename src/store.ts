@@ -1,0 +1,79 @@
+/** What the app remembers between visits, in localStorage: the settings and the stories told. */
+import type { StoryLength, Told } from '../shared/types.ts';
+import type { Engine } from './narrator.ts';
+
+/** Everything in the settings panel. */
+export type Settings = {
+  length: StoryLength;
+  mode: 'auto' | 'driving' | 'walking';
+  engine: Engine;
+  browserVoice?: string;
+  serverVoice: string;
+  rate: number;
+
+  /** Seconds of quiet between stories. */
+  gap: number;
+
+  /** Don't start talking until the traveler has moved ~100 ft, so it doesn't narrate your driveway. */
+  waitForMovement: boolean;
+  styleNotes: string;
+
+  /** "gps" or a simulated route id. */
+  source: string;
+  simSpeedup: number;
+};
+
+const DEFAULTS: Settings = {
+  length: 'medium',
+  mode: 'auto',
+  engine: 'browser',
+  serverVoice: 'ash',
+  rate: 1,
+  gap: 4,
+  waitForMovement: true,
+  styleNotes: '',
+  source: 'gps',
+  simSpeedup: 1,
+};
+
+const KEY = { settings: 'jj.settings', history: 'jj.history', welcomed: 'jj.welcomed' };
+
+/** The saved settings, with defaults for anything never set (or unreadable). */
+export function loadSettings(): Settings {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY.settings) ?? '{}') };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+/** Save every setting. */
+export function saveSettings(settings: Settings) {
+  localStorage.setItem(KEY.settings, JSON.stringify(settings));
+}
+
+/** Stories already told, newest first. Kept across sessions so we don't repeat ourselves. */
+export function loadHistory(): Told[] {
+  try {
+    return JSON.parse(localStorage.getItem(KEY.history) ?? '[]');
+  } catch {
+    return [];
+  }
+}
+
+/** Remember a story, keeping the newest 300. */
+export function addToHistory(told: Told) {
+  localStorage.setItem(KEY.history, JSON.stringify([told, ...loadHistory()].slice(0, 300)));
+}
+
+/** Forget every story, so subjects can be told again. */
+export function clearHistory() {
+  localStorage.removeItem(KEY.history);
+}
+
+/** True only the first time it's asked on this device: for showing the welcome once. */
+export function firstVisit(): boolean {
+  const first = !localStorage.getItem(KEY.welcomed);
+  localStorage.setItem(KEY.welcomed, '1');
+  return first;
+}

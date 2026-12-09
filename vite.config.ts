@@ -5,4 +5,7 @@ import { defineConfig } from 'vite';
 // Cloudflare's own runtime, and builds it alongside the app.
 export default defineConfig({
   plugins: [cloudflare()],
+
+  // Two pages: the app, and the "Read it aloud" page that /api/inspect links to.
+  environments: { client: { build: { rollupOptions: { input: { app: 'index.html', listen: 'listen.html' } } } } },
 });

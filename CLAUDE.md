@@ -22,6 +22,9 @@ The shared workflow (below) refers to these.
 - **It's a Cloudflare Worker plus a single-page app.** `server/worker.ts` handles `/api/*`, and everything else is the app in `src/`. After changing `wrangler.jsonc`, run `npm run types`.
 - **Keys:** the ones listed in `.dev.vars.example`. In Cloudflare, set them on both the **Production** and **Previews Base** tabs (`docs/hosting.md`).
 - **A cloud session usually can't reach Wikipedia or OpenStreetMap, and has no Claude key,** so check the story flow against mocks (see the shared workflow): point the URLs in `server/context.ts`, and `baseURL` on the Anthropic client in `server/story.ts`, at a local mock, with a placeholder key in `.dev.vars`.
+- **Driving the app in a headless browser:**
+  - Open it with `?sim=<route id>` (routes are in `src/routes.ts`) to travel a simulated route instead of using GPS.
+  - Headless Chromium has no voices, so a story never finishes speaking. Stub `speechSynthesis` with an init script whose `speak()` calls `onend` after a short delay.
 - **Story quality can only be judged with real calls.** Say in the pull request when a change to prompts or scoring wasn't tried against Claude and the live data sources.
 - **`/api/inspect` tries the server's steps by hand** (`server/inspect.ts`): each endpoint takes its inputs in the URL and answers with JSON. When a step gains inputs or a new step is added, add them there too, so it stays testable from a browser.
 
