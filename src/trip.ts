@@ -9,7 +9,8 @@
 import { distanceM } from '../shared/geo.ts';
 import type { ScoredCandidate, StoryEvent, StoryRequest, Told, TravelMode } from '../shared/types.ts';
 import { type Fix, GpsSource, type LocationSource, SimSource, SpotSource } from './location.ts';
-import { Narrator, type VoiceSettings } from './narrator.ts';
+import { Narrator } from './narrator.ts';
+import type { VoiceSettings } from './voice.ts';
 import { ROUTES } from './routes.ts';
 import { findSpot } from './spot.ts';
 import { addToHistory, clearHistory, firstVisit, loadHistory, type Settings } from './store.ts';

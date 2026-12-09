@@ -19,11 +19,11 @@ function startingSettings(): Settings {
 
   // ?sim=<route id> picks a simulated route, handy for sharing a demo link.
   const sim = query.get('sim');
-  if (sim && ROUTES.some((route) => route.id === sim)) settings.source = sim;
+  if (sim && ROUTES.some((route) => route.id === sim)) Object.assign(settings, { source: sim, testSource: sim });
 
   // ?at=<place or coordinates> tries the app at a spot, and &mode=walking or driving sets the trip.
   const at = query.get('at');
-  if (at) Object.assign(settings, { source: 'spot', spot: at });
+  if (at) Object.assign(settings, { source: 'spot', testSource: 'spot', spot: at });
   const mode = query.get('mode');
   if (mode === 'walking' || mode === 'driving') settings.mode = mode;
 

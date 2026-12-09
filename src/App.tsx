@@ -2,12 +2,13 @@
  * The page: the status, the story being told, the controls, the settings, and the debug panel. It
  * draws a `Trip`'s state (trip.ts), which does the work, and hands it the settings as they change.
  */
-import { type ChangeEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { distanceM } from '../shared/geo.ts';
 import type { Capabilities, ScoredCandidate } from '../shared/types.ts';
-import { ROUTES } from './routes.ts';
+import { settingSetter } from './setting.ts';
 import { saveSettings, type Settings } from './store.ts';
 import type { Phase, Trip, TripState } from './trip.ts';
+import { TripMode } from './TripMode.tsx';
 
 const PHASE_LABELS: Record<Phase, string> = {
   off: 'Off',
@@ -58,6 +59,8 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
       </header>
 
       <main>
+        <TripMode settings={settings} running={on} onChange={changeSettings} />
+
         <NowTelling now={state.now} />
 
         <p id="intro" className="intro" hidden={on || !!state.now}>
@@ -125,8 +128,6 @@ function NowTelling({ now }: { now: TripState['now'] }) {
 // ---------------------------------------------------------------------------------------------
 // Settings
 
-const HEADINGS = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'];
-
 type SettingsPanelProps = {
   settings: Settings;
   capabilities: Capabilities;
@@ -136,16 +137,7 @@ type SettingsPanelProps = {
 
 function SettingsPanel({ settings, capabilities, onChange, onForget }: SettingsPanelProps) {
   const browserVoices = useBrowserVoices();
-  const isRoute = ROUTES.some((route) => route.id === settings.source);
-
-  /** Change one setting from an input, as the value its type holds. */
-  const set =
-    <Key extends keyof Settings>(
-      key: Key,
-      convert: (value: string) => Settings[Key] = (value) => value as Settings[Key],
-    ) =>
-    (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
-      onChange({ [key]: convert(event.target.value) } as Partial<Settings>);
+  const set = settingSetter(onChange);
 
   return (
     <details id="settings-panel">
@@ -235,47 +227,6 @@ function SettingsPanel({ settings, capabilities, onChange, onForget }: SettingsP
             value={settings.styleNotes}
             onChange={set('styleNotes')}
           />
-        </label>
-        <label>
-          Location
-          <select name="source" value={settings.source} onChange={set('source')}>
-            <option value="gps">Real GPS</option>
-            <option value="spot">A spot I pick (no travel needed)</option>
-            {ROUTES.map((route) => (
-              <option key={route.id} value={route.id}>
-                {`Simulate: ${route.name}`}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label data-spot hidden={settings.source !== 'spot'}>
-          Place or coordinates
-          <input
-            name="spot"
-            type="text"
-            placeholder="e.g. Bixby Creek Bridge, or 36.3715, -121.9018"
-            value={settings.spot}
-            onChange={set('spot')}
-          />
-        </label>
-        <label data-spot hidden={settings.source !== 'spot'}>
-          Facing
-          <select name="spotHeading" value={settings.spotHeading} onChange={set('spotHeading')}>
-            <option value="">Any direction</option>
-            {HEADINGS.map((name, index) => (
-              <option key={name} value={String(index * 45)}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label data-sim hidden={!isRoute}>
-          Simulation speed
-          <select name="simSpeedup" value={settings.simSpeedup} onChange={set('simSpeedup', Number)}>
-            <option value="1">1× (real time)</option>
-            <option value="4">4×</option>
-            <option value="15">15×</option>
-          </select>
         </label>
         <button type="button" id="clear-history" className="link" onClick={onForget}>
           Forget stories I've heard
