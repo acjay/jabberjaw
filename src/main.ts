@@ -19,8 +19,10 @@ import {
 } from './store.ts';
 
 const WELCOME = "Welcome to Jabberjaw! Once your trip begins, I'll start telling you about the places you pass by.";
+
 /** "Wait for movement" threshold: about 100 feet. */
 const START_DISTANCE_M = 30;
+
 /** After an error, wait this long before trying again. */
 const RETRY_MS = 15_000;
 
@@ -57,12 +59,16 @@ let paused = false;
 let source: LocationSource | undefined;
 let fix: Fix | undefined;
 let startFix: Fix | undefined;
+
 /** Recent fixes, for working out walking vs. driving. */
 let recentFixes: Fix[] = [];
+
 /** Bumped whenever the current story should be abandoned (skip/stop). */
 let storyAbort = new AbortController();
+
 /** Each Start begins a new session; a loop from an earlier session quietly exits. */
 let session = 0;
+
 /** A subject the listener picked in the debug panel, to be told next. */
 let requestedSubject: string | undefined;
 let wakeLock: WakeLockSentinel | undefined;
@@ -78,6 +84,7 @@ function voiceSettings() {
 
 function travelMode(): TravelMode {
   if (settings.mode !== 'auto') return settings.mode;
+
   // Driving if we've gone faster than a brisk jog at any point in the last minute.
   const fastest = Math.max(0, ...recentFixes.map((f) => f.speed ?? 0));
   return fastest > 3.5 ? 'driving' : 'walking';
@@ -92,6 +99,7 @@ function setPhase(p: Phase, label?: string) {
     telling: 'Telling a story',
     resting: 'Taking a breath',
   };
+
   ui.status.textContent = paused ? 'Paused' : (label ?? labels[p]);
   ui.status.dataset.state = p;
   const on = p !== 'off';
@@ -180,13 +188,16 @@ async function runLoop(mySession: number) {
     } catch (e) {
       if (!signal.aborted) showError(`Couldn't get a story: ${e instanceof Error ? e.message : e}`);
     }
+
     if (!live()) break;
+
     // A skip lands here with an aborted signal: move straight on to the next story.
     if (!signal.aborted) {
       setPhase('resting');
       await sleep(ok ? settings.gap * 1000 : RETRY_MS, signal);
       await whileNotPaused(signal);
     }
+
     if (storyAbort.signal.aborted) storyAbort = new AbortController();
   }
 }
@@ -196,6 +207,7 @@ async function tellStory(signal: AbortSignal, subjectId?: string): Promise<boole
   while (!fix && !signal.aborted) await sleep(500, signal);
   await whileNotPaused(signal);
   if (!fix || signal.aborted) return false;
+
   setPhase('looking');
   narrator.reset();
 
@@ -209,12 +221,14 @@ async function tellStory(signal: AbortSignal, subjectId?: string): Promise<boole
     told: loadHistory().slice(0, 40),
     subjectId,
   };
+
   const res = await fetch('/api/story', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
     signal,
   });
+
   if (!res.ok || !res.body) throw new Error(`server said ${res.status}`);
 
   let subject: ScoredCandidate | undefined;
@@ -244,6 +258,7 @@ async function tellStory(signal: AbortSignal, subjectId?: string): Promise<boole
           addToHistory({ subjectId: subject.id, subjectName: subject.name, title: event.title, at: Date.now() });
           renderHistory();
         }
+
         told = true;
         break;
       case 'text':
@@ -257,7 +272,9 @@ async function tellStory(signal: AbortSignal, subjectId?: string): Promise<boole
         break;
     }
   }
+
   if (signal.aborted) return false;
+
   narrator.end();
   await Promise.race([narrator.finished(), new Promise((r) => signal.addEventListener('abort', r))]);
   return told && !failed;
@@ -271,6 +288,7 @@ async function* readEvents(body: ReadableStream<Uint8Array>, signal: AbortSignal
     while (!signal.aborted) {
       const { value, done } = await reader.read();
       if (done) break;
+
       buf += decoder.decode(value, { stream: true });
       let nl;
       while ((nl = buf.indexOf('\n')) >= 0) {
@@ -293,6 +311,7 @@ function skip() {
 /** Jump the queue with a specific subject (from the debug panel). */
 function tellAbout(subjectId: string) {
   if (phase === 'off') return;
+
   requestedSubject = subjectId;
   skip();
   wakeUp();
@@ -327,12 +346,14 @@ async function requestWakeLock() {
     // Not supported or denied; narration still works while the screen is on.
   }
 }
+
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && phase !== 'off') requestWakeLock();
 });
 
 function setupMediaSession() {
   if (!('mediaSession' in navigator)) return;
+
   navigator.mediaSession.setActionHandler('play', () => paused && togglePause());
   navigator.mediaSession.setActionHandler('pause', () => !paused && togglePause());
   navigator.mediaSession.setActionHandler('nexttrack', skip);
@@ -341,6 +362,7 @@ function setupMediaSession() {
 
 function updateMediaSession(title: string, subject?: string) {
   if (!('mediaSession' in navigator)) return;
+
   navigator.mediaSession.metadata = new MediaMetadata({ title, artist: subject ?? 'Jabberjaw', album: 'Jabberjaw' });
 }
 
@@ -358,14 +380,17 @@ function renderStats() {
     ['Mode', travelMode() + (settings.mode === 'auto' ? ' (auto)' : '')],
     ['Source', settings.source === 'gps' ? 'GPS' : `simulated ×${settings.simSpeedup}`],
   ];
+
   if (fix) {
     rows.push(
       ['Position', `${fix.lat.toFixed(5)}, ${fix.lon.toFixed(5)} ±${Math.round(fix.accuracy ?? 0)} m`],
       ['Speed', fix.speed != null ? `${(fix.speed * 2.237).toFixed(0)} mph` : '—'],
       ['Heading', fix.heading != null ? `${Math.round(fix.heading)}°` : '—'],
     );
+
     if (startFix && phase === 'waiting') rows.push(['Moved', `${Math.round(distanceM(fix, startFix))} m`]);
   }
+
   ui.stats.replaceChildren(...rows.flatMap(([k, v]) => [el('dt', k), el('dd', v)]));
 }
 
@@ -382,6 +407,7 @@ function renderCandidates(placeLine: string, candidates: ScoredCandidate[]) {
         el('div', `${c.kind}${c.description ? ` · ${c.description}` : ''}`, 'why'),
         el('div', c.why, 'why'),
       );
+
       const dist = el('td', c.distanceM != null ? `${(c.distanceM / 1000).toFixed(1)} km` : 'here', 'num');
       const score = el('td', c.score.toFixed(2), 'num');
       const btn = el('button', 'Tell', 'small');
@@ -432,8 +458,10 @@ function populateSettings(config: { tts: boolean; voices: string[] }) {
       new Option('Default', ''),
       ...voices.map((v) => new Option(`${v.name} (${v.lang})`, v.voiceURI)),
     );
+
     select('browserVoice').value = settings.browserVoice ?? '';
   };
+
   fillVoices();
   speechSynthesis.addEventListener('voiceschanged', fillVoices);
 
@@ -444,9 +472,11 @@ function populateSettings(config: { tts: boolean; voices: string[] }) {
   for (const [key, value] of Object.entries(settings)) {
     const input = form.elements.namedItem(key) as HTMLInputElement | null;
     if (!input) continue;
+
     if (input.type === 'checkbox') input.checked = !!value;
     else input.value = String(value ?? '');
   }
+
   syncSettingsVisibility();
   renderStats(); // the URL may have changed the source or mode
 
@@ -466,6 +496,7 @@ function populateSettings(config: { tts: boolean; voices: string[] }) {
       source: data.get('source') as string,
       simSpeedup: Number(data.get('simSpeedup')),
     };
+
     saveSettings(settings);
     narrator.voice = voiceSettings();
     syncSettingsVisibility();
@@ -477,6 +508,7 @@ function syncSettingsVisibility() {
   for (const e of ui.settings.querySelectorAll<HTMLElement>('[data-engine]')) {
     e.hidden = e.dataset.engine !== settings.engine;
   }
+
   for (const e of ui.settings.querySelectorAll<HTMLElement>('[data-sim]')) e.hidden = settings.source === 'gps';
 }
 

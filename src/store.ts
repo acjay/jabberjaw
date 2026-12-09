@@ -10,11 +10,14 @@ export type Settings = {
   browserVoice?: string;
   serverVoice: string;
   rate: number;
+
   /** Seconds of quiet between stories. */
   gap: number;
+
   /** Don't start talking until the traveler has moved ~100 ft, so it doesn't narrate your driveway. */
   waitForMovement: boolean;
   styleNotes: string;
+
   /** "gps" or a simulated route id. */
   source: string;
   simSpeedup: number;
