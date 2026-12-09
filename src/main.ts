@@ -4,7 +4,7 @@
  * speaks it, rests, and asks again, until Stop.
  */
 import { distanceM } from '../shared/geo.ts';
-import type { ScoredCandidate, Spot, StoryEvent, StoryRequest, TravelMode } from '../shared/types.ts';
+import type { Capabilities, ScoredCandidate, Spot, StoryEvent, StoryRequest, TravelMode } from '../shared/types.ts';
 import { type Fix, GpsSource, type LocationSource, SimSource, SpotSource } from './location.ts';
 import { Narrator } from './narrator.ts';
 import { ROUTES } from './routes.ts';
@@ -487,15 +487,15 @@ function el(tag: string, text?: string, className?: string) {
 // ---------------------------------------------------------------------------------------------
 // Settings form
 
-function populateSettings(config: { tts: boolean; voices: string[] }) {
+function populateSettings(capabilities: Capabilities) {
   const form = ui.settings;
   const select = (name: string) => form.elements.namedItem(name) as HTMLSelectElement;
 
   for (const route of ROUTES) select('source').add(new Option(`Simulate: ${route.name}`, route.id));
-  for (const voice of config.voices) select('serverVoice').add(new Option(voice, voice));
+  for (const voice of capabilities.voice.serverVoices) select('serverVoice').add(new Option(voice, voice));
   const serverOption = select('engine').querySelector<HTMLOptionElement>('[value="server"]')!;
-  serverOption.disabled = !config.tts;
-  if (!config.tts && settings.engine === 'server') settings.engine = 'browser';
+  serverOption.disabled = !capabilities.voice.server;
+  if (!capabilities.voice.server && settings.engine === 'server') settings.engine = 'browser';
 
   const fillVoices = () => {
     const voices = speechSynthesis.getVoices().filter((voice) => voice.lang.startsWith('en'));
@@ -583,9 +583,9 @@ byId('clear-history').onclick = () => {
   }
 };
 
-fetch('/api/config')
+fetch('/api/capabilities')
   .then((response) => response.json())
-  .catch(() => ({ tts: false, voices: [] }))
+  .catch((): Capabilities => ({ voice: { server: false, serverVoices: [] } }))
   .then(populateSettings);
 renderHistory();
 setPhase('off');

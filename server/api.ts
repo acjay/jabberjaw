@@ -9,7 +9,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { StoryEvent, StoryRequest } from '../shared/types.ts';
 import { enrich, gatherSurroundings, geocode } from './context.ts';
 import { addPlaygroundRoutes } from './playground.ts';
-import { describeIssues, ErrorSchema, SpotSchema, StoryRequestSchema } from './schemas.ts';
+import { CapabilitiesSchema, describeIssues, ErrorSchema, SpotSchema, StoryRequestSchema } from './schemas.ts';
 import { scoreCandidates, TUNING } from './select.ts';
 import { tellStory } from './story.ts';
 import { synthesize, TTS_VOICES, ttsAvailable } from './tts.ts';
@@ -59,18 +59,17 @@ api.openapi(
 api.openapi(
   createRoute({
     method: 'get',
-    path: '/api/config',
+    path: '/api/capabilities',
     tags: [TAG],
-    summary: 'What the server offers the app',
-    description: 'Whether server speech is set up, and its voices.',
+    summary: 'What this deployment can do',
+    description:
+      'Which optional features work here, which depends on its keys and settings. The app asks once at start, to ' +
+      'offer only what works. For now, only whether it can speak in OpenAI voices.',
     responses: {
-      200: {
-        description: 'The configuration',
-        content: { 'application/json': { schema: z.object({ tts: z.boolean(), voices: z.array(z.string()) }) } },
-      },
+      200: { description: 'What it can do', content: { 'application/json': { schema: CapabilitiesSchema } } },
     },
   }),
-  (context) => context.json({ tts: ttsAvailable(), voices: TTS_VOICES }, 200),
+  (context) => context.json({ voice: { server: ttsAvailable(), serverVoices: TTS_VOICES } }, 200),
 );
 
 api.openapi(
@@ -134,7 +133,7 @@ api.openapi(
     tags: [TAG],
     summary: 'Speak some text, via OpenAI',
     description:
-      "Only when server speech is set up (see /api/config). Costs a little each time. The playground can't play " +
+      "Only when server speech is set up (see /api/capabilities). Costs a little each time. The playground can't play " +
       'this answer; to hear it there, use `GET /api/playground/speech`.',
     request: {
       body: {
