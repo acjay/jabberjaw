@@ -146,9 +146,9 @@ function SettingsPanel({ settings, capabilities, onChange, onForget }: SettingsP
         <label>
           Story length
           <select name="length" value={settings.length} onChange={set('length')}>
-            <option value="short">Short (~1 min)</option>
-            <option value="medium">Medium (~2 min)</option>
-            <option value="long">Long (~3 min)</option>
+            <option value="short">Short (~30 s)</option>
+            <option value="medium">Medium (~1 min)</option>
+            <option value="long">Long (~2 min)</option>
           </select>
         </label>
         <label>
