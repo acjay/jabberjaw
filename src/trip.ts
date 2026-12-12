@@ -40,10 +40,28 @@ const FIRST_LEAD_S = 15;
 /** Ask this much earlier than the last story took to start, to be safe. */
 const LEAD_MARGIN_S = 5;
 
+/** The trail gets a new point each time the traveler has gone this far from the last one. */
+const TRAIL_STEP_M = 15;
+
 export type Phase = 'off' | 'waiting' | 'looking' | 'telling' | 'resting';
 
 /** The story being told, or the last one told. */
 export type NowTelling = { subject: string; title: string; transcript: string };
+
+/** A story told on this trip, and where: for showing on the trip's map. */
+export type TripStory = {
+  number: number;
+  title: string;
+  subject: ScoredCandidate;
+
+  /** Where the traveler was when it started, and the trail's length then. */
+  startedAt: LatLon;
+  startTrail: number;
+
+  /** Where they were when it ended or was skipped, and the trail's length then; unset while it's told. */
+  endedAt?: LatLon;
+  endTrail?: number;
+};
 
 /** Everything the page shows about the trip. A new object each time anything changes. */
 export type TripState = {
@@ -66,6 +84,10 @@ export type TripState = {
 
   /** Where the next story, already asked for, is aimed. */
   nextAim?: LatLon;
+
+  /** Where the traveler has been on this trip, a point every 15 m or so, and the stories told along it. */
+  trail: LatLon[];
+  stories: TripStory[];
 
   /** The last story request's surroundings: where, and what could be talked about. */
   placeLine: string;
@@ -108,6 +130,8 @@ export class Trip {
       mode: 'walking',
       placeLine: '',
       candidates: [],
+      trail: [],
+      stories: [],
       history: loadHistory().slice(0, HISTORY_SHOWN),
     };
     this.state.mode = this.travelMode();
@@ -141,7 +165,7 @@ export class Trip {
     this.narrator.unlock(); // must happen inside the click
     this.recentFixes = [];
     this.storyAbort = new AbortController();
-    this.update({ error: undefined, paused: false, startFix: undefined });
+    this.update({ error: undefined, paused: false, startFix: undefined, trail: [], stories: [] });
     const mySession = ++this.session;
 
     // Stopped while finding the spot, or it couldn't be found.
@@ -281,7 +305,12 @@ export class Trip {
 
   private onFix = (next: Fix) => {
     this.recentFixes = [...this.recentFixes.filter((recent) => next.time - recent.time < 60_000), next];
-    this.update({ fix: next, startFix: this.state.startFix ?? next });
+    const last = this.state.trail[this.state.trail.length - 1];
+    const trail =
+      !last || distanceM(last, next) >= TRAIL_STEP_M
+        ? [...this.state.trail, { lat: next.lat, lon: next.lon }]
+        : this.state.trail;
+    this.update({ fix: next, startFix: this.state.startFix ?? next, trail });
     if (this.state.phase === 'waiting' && this.hasMoved()) this.wakeUp();
   };
 
@@ -306,6 +335,7 @@ export class Trip {
       try {
         ok = await this.tellStory(signal, subjectId);
       } catch (error) {
+        this.markEnd();
         if (!signal.aborted) {
           this.update({ error: `Couldn't get a story: ${error instanceof Error ? error.message : error}` });
         }
@@ -376,6 +406,8 @@ export class Trip {
           });
           this.updateMediaSession(event.title, subject?.name);
           if (subject) {
+            this.markStart(event.title, subject);
+
             // Counted as told as soon as it starts: a skipped story shouldn't come straight back.
             addToHistory({ subjectId: subject.id, subjectName: subject.name, title: event.title, at: Date.now() });
             this.update({ history: loadHistory().slice(0, HISTORY_SHOWN) });
@@ -395,7 +427,10 @@ export class Trip {
       }
     }
 
-    if (signal.aborted) return false;
+    if (signal.aborted) {
+      this.markEnd();
+      return false;
+    }
 
     if (prepared.titleAt) this.leadS = (prepared.titleAt - prepared.askedAt) / 1000 + LEAD_MARGIN_S;
 
@@ -409,7 +444,33 @@ export class Trip {
       await sleep(500, signal);
     }
 
+    this.markEnd();
     return told && !failed;
+  }
+
+  /** Puts a story on the trip's map, starting where the traveler is now. */
+  private markStart(title: string, subject: ScoredCandidate) {
+    const fix = this.state.fix;
+    if (!fix) return;
+
+    const story: TripStory = {
+      number: this.state.stories.length + 1,
+      title,
+      subject,
+      startedAt: { lat: fix.lat, lon: fix.lon },
+      startTrail: this.state.trail.length,
+    };
+    this.update({ stories: [...this.state.stories, story] });
+  }
+
+  /** Marks where the story being told ended (or was skipped). */
+  private markEnd() {
+    const fix = this.state.fix;
+    const last = this.state.stories[this.state.stories.length - 1];
+    if (!fix || !last || last.endedAt) return;
+
+    const ended = { ...last, endedAt: { lat: fix.lat, lon: fix.lon }, endTrail: this.state.trail.length };
+    this.update({ stories: [...this.state.stories.slice(0, -1), ended] });
   }
 
   /** Roughly how long the story being told has left to speak, in seconds. */

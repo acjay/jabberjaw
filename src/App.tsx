@@ -9,6 +9,7 @@ import { settingSetter } from './setting.ts';
 import { saveSettings, type Settings } from './store.ts';
 import type { Phase, Trip, TripState } from './trip.ts';
 import { TripMode } from './TripMode.tsx';
+import { TripStories } from './TripStories.tsx';
 
 const PHASE_LABELS: Record<Phase, string> = {
   off: 'Off',
@@ -88,6 +89,8 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
         <button id="talk-now" className="link" hidden={state.phase !== 'waiting'} onClick={trip.talkNow}>
           Don't wait, tell me something now
         </button>
+
+        <TripStories trail={state.trail} stories={state.stories} position={on ? state.fix : undefined} />
 
         <SettingsPanel
           settings={settings}
