@@ -8,9 +8,12 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
 import type { StoryEvent, StoryRequest } from '../shared/types.ts';
 import { enrich, gatherSurroundings, geocode } from './context.ts';
+import { findArea } from './area.ts';
 import { addPlaygroundRoutes } from './playground.ts';
 import { findRoute } from './route.ts';
 import {
+  AreaKindSchema,
+  AreaSchema,
   At,
   CapabilitiesSchema,
   describeIssues,
@@ -144,6 +147,44 @@ api.openapi(
     } catch (error) {
       console.error('[geocode]', error);
       return context.json({ error: 'Geocoding failed.', help: HELP }, 502);
+    }
+  },
+);
+
+api.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/area',
+    tags: [TAG],
+    summary: "An area's outline",
+    description:
+      'For showing on a map what a story about a town, county, neighborhood, state or road was about: the outline ' +
+      'OpenStreetMap has for the area of that kind and name around a point.',
+    request: {
+      query: z.object({
+        at: At.openapi({ param: { name: 'at', in: 'query' }, example: '40.5435,-74.3632' }),
+        kind: AreaKindSchema.openapi({ example: 'town' }),
+        name: z.string().trim().min(1).openapi({ example: 'Metuchen' }),
+      }),
+    },
+    responses: {
+      200: { description: 'The outline', content: { 'application/json': { schema: AreaSchema } } },
+      400: { description: 'Not a valid point or kind', content: { 'application/json': { schema: ErrorSchema } } },
+      404: { description: 'No such area there', content: { 'application/json': { schema: ErrorSchema } } },
+      502: { description: 'The geocoder failed', content: { 'application/json': { schema: ErrorSchema } } },
+    },
+  }),
+  async (context) => {
+    const { at, kind, name } = context.req.valid('query');
+
+    try {
+      const area = await findArea(at, kind, name);
+      if (!area) return context.json({ error: `No ${kind} called ${name} there.`, help: HELP }, 404);
+
+      return context.json(area, 200);
+    } catch (error) {
+      console.error('[area]', error);
+      return context.json({ error: 'Finding the area failed.', help: HELP }, 502);
     }
   },
 );
