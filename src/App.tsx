@@ -57,6 +57,7 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
         <span id="status" className="status" data-state={state.phase}>
           {state.paused ? 'Paused' : (state.label ?? PHASE_LABELS[state.phase])}
         </span>
+        {capabilities.history && <a href="/history">Past trips</a>}
       </header>
 
       <main>
