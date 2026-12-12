@@ -23,12 +23,14 @@
 
   "observability": { "enabled": true },
 
-  // Past trips and their stories (server/history.ts). Given only a name, the database is created on
-  // the first deploy that needs it; the Worker creates its own tables.
-  "d1_databases": [{ "binding": "DB", "database_name": "jabberjaw" }],
+  // Past trips and their stories (server/history.ts), in a database made in the dashboard. Preview
+  // builds need its id: they don't create a database given only a name. The Worker makes its tables.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "jabberjaw", "database_id": "378c2ca7-a668-4826-bbe7-05b38d01352e" },
+  ],
 
-  // Spoken audio, kept so the same words in the same voice aren't paid for twice (server/speech-cache.ts).
-  // Like the database, it's created on the first deploy that needs it.
+  // Spoken audio, kept so the same words in the same voice aren't paid for twice (server/speech-cache.ts),
+  // in a bucket made in the dashboard. A bucket is bound by its name alone.
   "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "jabberjaw-audio" }],
 
   // Production at https://jabberjaw.alanjay1.workers.dev, and each branch's preview at
@@ -48,7 +50,9 @@
     },
 
     // The same database as production, so trips taken on a preview build are kept with the rest.
-    "d1_databases": [{ "binding": "DB", "database_name": "jabberjaw" }],
+    "d1_databases": [
+      { "binding": "DB", "database_name": "jabberjaw", "database_id": "378c2ca7-a668-4826-bbe7-05b38d01352e" },
+    ],
     "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "jabberjaw-audio" }],
   },
 }
