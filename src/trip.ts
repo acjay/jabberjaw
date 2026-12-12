@@ -18,6 +18,7 @@ import type { VoiceSettings } from './voice.ts';
 import { fetchRoute } from './route-client.ts';
 import { findSpot } from './spot.ts';
 import { addToHistory, clearHistory, firstVisit, loadHistory, type Settings } from './store.ts';
+import { TripRecord } from './trip-record.ts';
 import { aheadOf, isStale, PreparedStory } from './upcoming.ts';
 
 const WELCOME = "Welcome to Jabberjaw! Once your trip begins, I'll start telling you about the places you pass by.";
@@ -50,16 +51,20 @@ export type NowTelling = { subject: string; title: string; transcript: string };
 
 /** A story told on this trip, and where: for showing on the trip's map. */
 export type TripStory = {
+  /** The story's id, as it's kept on the server. */
+  id: string;
   number: number;
   title: string;
   subject: ScoredCandidate;
 
-  /** Where the traveler was when it started, and the trail's length then. */
+  /** Where the traveler was when it started, when, and the trail's length then. */
   startedAt: LatLon;
+  startedTime: number;
   startTrail: number;
 
-  /** Where they were when it ended or was skipped, and the trail's length then; unset while it's told. */
+  /** Where they were when it ended or was skipped, when, and the trail's length then; unset while it's told. */
   endedAt?: LatLon;
+  endedTime?: number;
   endTrail?: number;
 };
 
@@ -113,6 +118,9 @@ export class Trip {
 
   /** The next story, asked for ahead of time. */
   private upcoming?: PreparedStory;
+
+  /** This trip, as it's kept on the server. */
+  private record?: TripRecord;
 
   /** How long, in seconds, the last story took from asking to its title: how early to ask for the next. */
   private leadS = FIRST_LEAD_S;
@@ -173,6 +181,14 @@ export class Trip {
     if (!found || mySession !== this.session) return;
 
     this.source = found;
+    this.record = new TripRecord({
+      startedAt: Date.now(),
+      source: this.settings.source,
+      mode: this.travelMode(),
+      label: this.tripLabel(),
+    });
+    await this.record.started;
+    if (mySession !== this.session) return;
     this.source.start(this.onFix, (message) => {
       this.update({ error: message });
       this.stop();
@@ -187,6 +203,8 @@ export class Trip {
   };
 
   stop = () => {
+    if (this.record && this.state.phase !== 'off') this.saveRecord(Date.now());
+
     this.session++; // ends this session's loop, and a start still finding its spot
     this.setPhase('off');
     this.storyAbort.abort();
@@ -406,7 +424,7 @@ export class Trip {
           });
           this.updateMediaSession(event.title, subject?.name);
           if (subject) {
-            this.markStart(event.title, subject);
+            this.markStart(prepared.request.storyId ?? crypto.randomUUID(), event.title, subject);
 
             // Counted as told as soon as it starts: a skipped story shouldn't come straight back.
             addToHistory({ subjectId: subject.id, subjectName: subject.name, title: event.title, at: Date.now() });
@@ -449,15 +467,17 @@ export class Trip {
   }
 
   /** Puts a story on the trip's map, starting where the traveler is now. */
-  private markStart(title: string, subject: ScoredCandidate) {
+  private markStart(id: string, title: string, subject: ScoredCandidate) {
     const fix = this.state.fix;
     if (!fix) return;
 
     const story: TripStory = {
+      id,
       number: this.state.stories.length + 1,
       title,
       subject,
       startedAt: { lat: fix.lat, lon: fix.lon },
+      startedTime: Date.now(),
       startTrail: this.state.trail.length,
     };
     this.update({ stories: [...this.state.stories, story] });
@@ -469,8 +489,37 @@ export class Trip {
     const last = this.state.stories[this.state.stories.length - 1];
     if (!fix || !last || last.endedAt) return;
 
-    const ended = { ...last, endedAt: { lat: fix.lat, lon: fix.lon }, endTrail: this.state.trail.length };
+    const ended = {
+      ...last,
+      endedAt: { lat: fix.lat, lon: fix.lon },
+      endedTime: Date.now(),
+      endTrail: this.state.trail.length,
+    };
     this.update({ stories: [...this.state.stories.slice(0, -1), ended] });
+    this.saveRecord();
+  }
+
+  /** Sends the trip so far to be kept: its trail and where its stories were told. */
+  private saveRecord(endedAt?: number) {
+    const stories = this.state.stories.map((story) => ({
+      id: story.id,
+      number: story.number,
+      startedAt: story.startedTime,
+      startedPos: story.startedAt,
+      endedAt: story.endedTime,
+      endedPos: story.endedAt,
+    }));
+    void this.record?.update(this.state.trail, stories, endedAt);
+  }
+
+  /** What the trip is called in the list of past trips. */
+  private tripLabel(): string {
+    const { source, spot, tripFrom, tripTo } = this.settings;
+    if (source === 'spot') return `At ${this.state.spotLabel ?? spot}`;
+
+    if (source === 'trip') return `${tripFrom} to ${tripTo}`;
+
+    return `Live, ${new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`;
   }
 
   /** Roughly how long the story being told has left to speak, in seconds. */
@@ -506,6 +555,8 @@ export class Trip {
       styleNotes: this.settings.styleNotes,
       told: loadHistory().slice(0, 40),
       subjectId,
+      tripId: this.record?.tripId,
+      storyId: crypto.randomUUID(),
     };
   }
 

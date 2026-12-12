@@ -77,6 +77,10 @@ export type StoryRequest = {
   /** Which Claude model to tell it with, and how hard it thinks; the deployment's settings when left out. */
   model?: string;
   effort?: Effort;
+
+  /** The trip it's for, and an id for the story, both made by the app: with them, the story is kept (history.ts). */
+  tripId?: string;
+  storyId?: string;
 };
 
 /** What telling a story took, and what it cost at list prices: everything the API says about the call. */
@@ -169,4 +173,80 @@ export type Capabilities = {
     /** The OpenAI voices offered. */
     serverVoices: string[];
   };
+
+  /** Whether it keeps past trips (/api/trips): only with a database. Missing only before a deployment answers. */
+  history?: boolean;
+};
+
+/** A trip as it starts: the app makes its id. */
+export type TripStart = {
+  id: string;
+  startedAt: number;
+
+  /** Where its positions came from: GPS, a spot picked on the map, or a simulated trip. */
+  source: 'gps' | 'spot' | 'trip';
+  mode: TravelMode;
+
+  /** What it's called in the list, e.g. "Spot: Bixby Creek Bridge" or "Metuchen to New Brunswick". */
+  label: string;
+};
+
+/** Where a story was told, from the app: kept with what the server knows of it. */
+export type StoryPlayback = {
+  id: string;
+
+  /** Its place in the trip, from 1. */
+  number: number;
+  startedAt: number;
+  startedPos: LatLon;
+  endedAt?: number;
+  endedPos?: LatLon;
+};
+
+/** What the app adds to a trip as it goes: where it's been, which stories were told, and when it ended. */
+export type TripUpdate = {
+  endedAt?: number;
+  trail?: LatLon[];
+  stories?: StoryPlayback[];
+};
+
+/** A past trip, in the list. */
+export type TripSummary = TripStart & {
+  endedAt?: number;
+
+  /** Stories told, and what all the stories asked for on it cost, told or not. */
+  storyCount: number;
+  costUsd: number;
+};
+
+/** A story kept from a trip: what was asked for, what was told, what it took, and where it was told. */
+export type StoredStory = {
+  id: string;
+  tripId: string;
+  createdAt: number;
+
+  /** Whether it was told: a story asked for ahead of time can be dropped unheard, but it still cost. */
+  played: boolean;
+  number?: number;
+  startedAt?: number;
+  startedPos?: LatLon;
+  endedAt?: number;
+  endedPos?: LatLon;
+  subject: Candidate;
+  title: string;
+  text: string;
+
+  /** Where the story was asked for, in words, and the message Claude was sent. */
+  placeLine: string;
+  prompt: string;
+
+  /** What was asked for, without the trip's earlier stories. */
+  request: Omit<StoryRequest, 'told'>;
+  usage?: StoryUsage;
+};
+
+/** A past trip, with where it went and all its stories. */
+export type StoredTrip = TripSummary & {
+  trail: LatLon[];
+  stories: StoredStory[];
 };
