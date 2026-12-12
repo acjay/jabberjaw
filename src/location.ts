@@ -26,6 +26,12 @@ export type Fix = LatLon & {
 export type LocationSource = {
   start(onFix: (fix: Fix) => void, onError: (message: string) => void): void;
   stop(): void;
+
+  /**
+   * Where the traveler will be `seconds` from now, when the source knows: a simulated trip knows
+   * its route, and a spot stays put. Otherwise the trip guesses from the heading and speed.
+   */
+  ahead?(seconds: number): LatLon;
 };
 
 /** Real GPS via the browser. Fills in heading/speed from successive fixes when the device doesn't. */
@@ -92,10 +98,12 @@ export class RouteSource implements LocationSource {
     private speedup = 1,
   ) {}
 
+  private startedAt = Date.now();
+
   start(onFix: (fix: Fix) => void) {
-    const startedAt = Date.now();
+    this.startedAt = Date.now();
     const tick = () => {
-      const seconds = ((Date.now() - startedAt) / 1000) * this.speedup;
+      const seconds = ((Date.now() - this.startedAt) / 1000) * this.speedup;
       const moment = momentAt(this.route, seconds);
       const arrived = seconds >= this.route.durationS;
       onFix({
@@ -114,6 +122,12 @@ export class RouteSource implements LocationSource {
 
   stop() {
     clearInterval(this.timer);
+  }
+
+  ahead(seconds: number): LatLon {
+    const elapsed = ((Date.now() - this.startedAt) / 1000 + seconds) * this.speedup;
+    const { lat, lon } = momentAt(this.route, Math.min(elapsed, this.route.durationS));
+    return { lat, lon };
   }
 }
 
@@ -146,5 +160,9 @@ export class SpotSource implements LocationSource {
 
   stop() {
     clearInterval(this.timer);
+  }
+
+  ahead(): LatLon {
+    return this.spot;
   }
 }

@@ -350,6 +350,9 @@ function stats(state: TripState, settings: Settings): [string, string][] {
     );
 
     if (startFix && state.phase === 'waiting') rows.push(['Moved', `${Math.round(distanceM(fix, startFix))} m`]);
+
+    if (state.nextAim)
+      rows.push(['Next story', `asked for, aimed ${Math.round(distanceM(fix, state.nextAim))} m ahead`]);
   }
 
   return rows;
