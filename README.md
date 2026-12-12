@@ -23,7 +23,7 @@ GPS (or a spot, or a simulated route)
   │     title, text…
   ▼
 speak each sentence as it arrives (browser voice, or OpenAI voice via /api/tts)
-then rest a few seconds, then do it again
+near the end, ask for the next one, aimed at where you'll be; rest a few seconds; tell it
 ```
 
 - **Starts when you move.** By default the first story waits until you've moved ~100 ft, so it
@@ -31,7 +31,12 @@ then rest a few seconds, then do it again
 - **Doesn't repeat itself.** Heard stories are kept in the browser's local storage and sent with
   each request. Subjects you've heard about score lower, and when one comes up again the narrator is
   told to take a different angle.
-- **Low dead air.** Text streams from Claude and the voice starts on the first sentence.
+- **Low dead air.** Text streams from Claude and the voice starts on the first sentence. Near the end of
+  each story, the next one is already being asked for (`src/upcoming.ts`), as early as the last one took
+  to start, so it's ready when the pause ends.
+- **Told where you'll be.** That next story is aimed at where you'll be when it starts: along the route
+  on a simulated trip, or from your heading and speed. If you've gone somewhere else by then, it's
+  dropped and asked for again from where you are. **Under the hood** shows how far ahead it's aimed.
 - **Driving vs walking** is inferred from speed (or set manually). Walking looks closer
   (600 m vs 8 km) and favors the neighborhood and street-level detail.
 
