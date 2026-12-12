@@ -51,4 +51,18 @@ describe('scoreCandidates', () => {
 
     expect(first.id).toBe('corner building');
   });
+
+  it('mixes in a well-known person below the town, and holds back a second person in a row', () => {
+    const person = (id: string, articleBytes: number): Candidate => ({ id, name: id, kind: 'person', articleBytes });
+    const town: Candidate = { id: 'place:town:Metuchen', name: 'Metuchen', kind: 'town' };
+    const candidates = [town, person('person:1', 60_000), person('person:2', 60_000)];
+
+    const ranked = scoreCandidates(candidates, driving, noJitter);
+    expect(ranked[0].id).toBe(town.id);
+    expect(ranked[1].why).toContain('person 0.6');
+
+    const told = [{ subjectId: 'person:1', subjectName: 'One', title: 'x', at: 0 }];
+    const afterPerson = scoreCandidates(candidates, { ...driving, told }, noJitter);
+    expect(afterPerson.find((candidate) => candidate.id === 'person:2')!.score).toBeCloseTo(ranked[1].score * 0.3);
+  });
 });

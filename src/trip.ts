@@ -598,6 +598,8 @@ function describeSubject(subject: ScoredCandidate): string {
   const kind =
     subject.kind === 'wikipedia'
       ? subject.description
-      : `the ${subject.kind} you're ${subject.kind === 'road' ? 'on' : 'in'}`;
+      : subject.kind === 'person'
+        ? `${subject.description ?? 'someone'} connected to ${subject.connectedTo}`
+        : `the ${subject.kind} you're ${subject.kind === 'road' ? 'on' : 'in'}`;
   return [subject.name, kind].filter(Boolean).join(' · ');
 }

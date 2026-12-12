@@ -21,7 +21,15 @@ export const TUNING = {
   areaWeight: {
     driving: { road: 2.2, neighborhood: 1.2, town: 2.0, county: 0.9, state: 0.6 },
     walking: { road: 1.0, neighborhood: 2.2, town: 1.5, county: 0.6, state: 0.3 },
-  } as Record<TravelMode, Record<Exclude<Candidate['kind'], 'wikipedia'>, number>>,
+  } as Record<TravelMode, Record<Exclude<Candidate['kind'], 'wikipedia' | 'person'>, number>>,
+  /**
+   * A notable person connected to the town or neighborhood starts from this, times how much there
+   * is to say about them (their article's size, like a nearby article's). Low, so people are mixed
+   * in among the places rather than taking over.
+   */
+  personWeight: { driving: 0.6, walking: 0.5 } as Record<TravelMode, number>,
+  /** After a story about a person, another person's score is multiplied by this, for variety. */
+  personAfterPerson: 0.3,
   /** Things ahead beat things behind: you'll see them while you hear about them. */
   heading: { aheadDeg: 60, ahead: 1.4, sideDeg: 110, side: 1.0, behind: 0.5 },
   /** Each previous story about a subject multiplies its score by this. */
@@ -56,6 +64,9 @@ export function scoreCandidates(
   // standing walker is just GPS noise.
   const moving = req.heading != null && (req.speed ?? 0) > (mode === 'walking' ? 0.5 : 3);
 
+  // Whether either of the last two stories was about a person (`told` is newest first).
+  const justToldPerson = req.told.slice(0, 2).some((told) => told.subjectId.startsWith('person:'));
+
   return candidates
     .map((candidate) => {
       // Each factor that shapes the score adds a note here, for the debug panel's "why".
@@ -83,6 +94,17 @@ export function scoreCandidates(
           const factor = { ahead: heading.ahead, beside: heading.side, behind: heading.behind }[direction];
           score *= factor;
           parts.push(`${direction} ×${factor}`);
+        }
+      } else if (candidate.kind === 'person') {
+        // A person has no place of their own: they come with the town, so distance doesn't apply.
+        const weight = TUNING.personWeight[mode];
+        const significance = articleSignificance(candidate.articleBytes);
+        score = weight * significance;
+        parts.push(`person ${weight} × size ${significance.toFixed(2)}`);
+
+        if (justToldPerson) {
+          score *= TUNING.personAfterPerson;
+          parts.push(`after a person ×${TUNING.personAfterPerson}`);
         }
       } else {
         // The road, neighborhood, town, county and state are always "here", so distance and

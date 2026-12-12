@@ -9,7 +9,7 @@ export type Candidate = {
   /** Stable id used to track what's been told, e.g. "wiki:12345" or "place:town:Metuchen". */
   id: string;
   name: string;
-  kind: 'wikipedia' | 'road' | 'neighborhood' | 'town' | 'county' | 'state';
+  kind: 'wikipedia' | 'road' | 'neighborhood' | 'town' | 'county' | 'state' | 'person';
 
   /** Short description, e.g. Wikipedia's "Borough in Middlesex County, New Jersey". */
   description?: string;
@@ -28,6 +28,10 @@ export type Candidate = {
 
   /** Likely Wikipedia titles for area subjects, tried in order when fetching background. */
   wikiTitles?: string[];
+
+  /** A person: the place they're connected to, and what its article's list says about them. */
+  connectedTo?: string;
+  connection?: string;
 };
 
 export type ScoredCandidate = Candidate & {

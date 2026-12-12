@@ -538,7 +538,9 @@ function StoryEntry({
       </div>
       <div className="trip-subject">
         {[
-          subject.description ?? `the ${subject.kind} you're ${subject.kind === 'road' ? 'on' : 'in'}`,
+          subject.kind === 'person'
+            ? `${subject.description ?? 'someone'} connected to ${subject.connectedTo}`
+            : (subject.description ?? `the ${subject.kind} you're ${subject.kind === 'road' ? 'on' : 'in'}`),
           away !== undefined &&
             subject.location &&
             `${miles(away)} ${compassWord(bearingDeg(asked, subject.location))}`,
