@@ -29,6 +29,10 @@
     { "binding": "DB", "database_name": "jabberjaw", "database_id": "378c2ca7-a668-4826-bbe7-05b38d01352e" },
   ],
 
+  // Spoken audio, kept so the same words in the same voice aren't paid for twice (server/speech-cache.ts),
+  // in a bucket made in the dashboard. A bucket is bound by its name alone.
+  "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "jabberjaw-audio" }],
+
   // Production at https://jabberjaw.alanjay1.workers.dev, and each branch's preview at
   // https://<branch>-jabberjaw.alanjay1.workers.dev. A custom domain can be added later
   // (see docs/hosting.md).
@@ -49,5 +53,6 @@
     "d1_databases": [
       { "binding": "DB", "database_name": "jabberjaw", "database_id": "378c2ca7-a668-4826-bbe7-05b38d01352e" },
     ],
+    "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "jabberjaw-audio" }],
   },
 }
