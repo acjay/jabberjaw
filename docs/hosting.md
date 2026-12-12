@@ -45,6 +45,8 @@ You need a Cloudflare account; the free plan is enough (see Costs below).
 
 **Past trips are kept in a D1 database called `jabberjaw`** (`server/history.ts`). `wrangler.jsonc` names it without an id, so the first deploy creates it, and the Worker creates its tables the first time it's used: there's nothing to set up. Production and preview builds share it, so a trip taken on a preview build is kept with the rest. It's under **Storage & Databases** → **D1** in the dashboard, where its tables can be browsed and queried. If a deploy can't create it (for instance, its build token can't create databases), create it there with that name, and the next deploy will find it.
 
+**Spoken audio is kept in an R2 bucket called `jabberjaw-audio`** (`server/speech-cache.ts`), so the same words in the same OpenAI voice are paid for once: playing a past story again costs nothing more. Like the database, `wrangler.jsonc` names it and the first deploy creates it, and production and previews share it. It's under **Storage & Databases** → **R2**. If a deploy can't create it, create it there with that name. Without it, speech still works, just paid for each time.
+
 **Don't import the screenshots repository** (`acjay/jabberjaw-screenshots`): it holds pull requests' screenshots, and builds of it would only use up build quota.
 
 ## Keys and costs
@@ -85,5 +87,6 @@ The free plans cover the hosting (check Cloudflare's current pricing pages):
 - **Builds:** 500 a month across the account, one at a time. Every push to a branch of a connected repository is one build.
 - **Access** (sign-in for the app): free for up to 50 users.
 - **D1** (past trips): 5 GB, and millions of reads and writes a day, far more than a trip uses.
+- **R2** (spoken audio): 10 GB free a month, about 300 hours of speech; R2 also needs a payment method on the account to be turned on.
 
 Claude and OpenAI bill separately, per request (see Keys and costs above).

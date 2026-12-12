@@ -217,6 +217,20 @@ export type TripSummary = TripStart & {
   /** Stories told, and what all the stories asked for on it cost, told or not. */
   storyCount: number;
   costUsd: number;
+
+  /** What its stories' speech cost, when an OpenAI voice spoke them: audio kept from before is free. */
+  speechCostUsd: number;
+};
+
+/** A story's speech by an OpenAI voice: every time it was spoken, live or played again. */
+export type StorySpeech = {
+  /** Requests for its audio (a story is spoken a few sentences at a time), and how many were kept from before. */
+  requests: number;
+  cachedRequests: number;
+  characters: number;
+
+  /** Estimated, at list prices, for the audio that wasn't kept from before. */
+  costUsd: number;
 };
 
 /** A story kept from a trip: what was asked for, what was told, what it took, and where it was told. */
@@ -243,6 +257,7 @@ export type StoredStory = {
   /** What was asked for, without the trip's earlier stories. */
   request: Omit<StoryRequest, 'told'>;
   usage?: StoryUsage;
+  speech?: StorySpeech;
 };
 
 /** A past trip, with where it went and all its stories. */

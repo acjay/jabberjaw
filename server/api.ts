@@ -9,7 +9,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { StoryEvent, StoryRequest } from '../shared/types.ts';
 import { enrich, gatherSurroundings, geocode } from './context.ts';
 import { findArea } from './area.ts';
-import { getTrip, historyAvailable, listTrips, startTrip, updateTrip } from './history.ts';
+import { getTrip, historyAvailable, listTrips, recordSpeech, startTrip, updateTrip } from './history.ts';
 import { addPlaygroundRoutes } from './playground.ts';
 import { findRoute } from './route.ts';
 import {
@@ -32,7 +32,8 @@ import {
 import { scoreCandidates, TUNING } from './select.ts';
 import { defaultStoryConfig, tellStory } from './story.ts';
 import { EFFORTS, STORY_MODELS } from '../shared/models.ts';
-import { synthesize, TTS_VOICES, ttsAvailable } from './tts.ts';
+import { speak } from './speech-cache.ts';
+import { speechCostUsd, TTS_VOICES, ttsAvailable } from './tts.ts';
 
 const TAG = 'The app';
 
@@ -340,8 +341,9 @@ api.openapi(
     tags: [TAG],
     summary: 'Speak some text, via OpenAI',
     description:
-      "Only when server speech is set up (see /api/capabilities). Costs a little each time. The playground can't play " +
-      'this answer; to hear it there, use `GET /api/playground/speech`.',
+      'Only when server speech is set up (see /api/capabilities). Costs a little, except for the same words in the same ' +
+      'voice as before, which are kept (the `X-Speech-Cache` header says `hit`). With `storyId`, the cost is kept with ' +
+      "that story. The playground can't play this answer; to hear it there, use `GET /api/playground/speech`.",
     request: {
       body: {
         required: true,
@@ -350,6 +352,7 @@ api.openapi(
             schema: z.object({
               text: z.string().min(1).openapi({ example: 'Welcome to Jabberjaw!' }),
               voice: z.string().openapi({ example: 'ash' }),
+              storyId: Id.optional().openapi({ description: 'The story this is part of, to keep its cost with it.' }),
             }),
           },
         },
@@ -367,14 +370,19 @@ api.openapi(
   async (context) => {
     if (!ttsAvailable()) return context.json({ error: "Server speech isn't set up.", help: HELP }, 404);
 
-    const { text, voice } = context.req.valid('json');
-    const upstream = await synthesize(text, voice);
-    if (!upstream.ok || !upstream.body) {
-      console.error('[tts]', upstream.status, await upstream.text());
-      return context.json({ error: 'Speech failed.', help: HELP }, 502);
+    const { text, voice, storyId } = context.req.valid('json');
+    const later = (work: Promise<unknown>) => context.executionCtx.waitUntil(work);
+    const speech = await speak(text, voice, later);
+    if (!speech) return context.json({ error: 'Speech failed.', help: HELP }, 502);
+
+    if (storyId && historyAvailable()) {
+      const record = { storyId, characters: text.length, costUsd: speechCostUsd(text), ...speech };
+      later(recordSpeech(record).catch((error) => console.error('[history] speech', error)));
     }
 
-    return new Response(upstream.body, { headers: { 'Content-Type': 'audio/mpeg' } });
+    return new Response(speech.audio, {
+      headers: { 'Content-Type': 'audio/mpeg', 'X-Speech-Cache': speech.cached ? 'hit' : 'miss' },
+    });
   },
 );
 

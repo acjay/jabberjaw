@@ -400,6 +400,7 @@ export class Trip {
 
     this.narrator.reset();
     const prepared = story;
+    this.narrator.storyId = prepared.request.tripId ? prepared.request.storyId : undefined;
     signal.addEventListener('abort', () => prepared.abort(), { once: true });
 
     let subject: ScoredCandidate | undefined;

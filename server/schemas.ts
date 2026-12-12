@@ -12,6 +12,7 @@ import type {
   StoredStory,
   StoredTrip,
   StoryPlayback,
+  StorySpeech,
   StoryUsage,
   TripStart,
   TripSummary,
@@ -264,10 +265,20 @@ export const TripSummarySchema = TripStartSchema.extend({
   costUsd: z
     .number()
     .openapi({ description: 'What all the stories asked for on it cost, told or not, at list prices.' }),
+  speechCostUsd: z.number().openapi({ description: "What its stories' speech cost, estimated at list prices." }),
 }).openapi('TripSummary') satisfies z.ZodType<TripSummary>;
 
 // Usage is kept as Claude's answer said it, so it's described loosely here.
 const StoryUsageSchema = z.record(z.string(), z.unknown()).openapi('StoryUsage') as unknown as z.ZodType<StoryUsage>;
+
+export const StorySpeechSchema = z
+  .object({
+    requests: z.number(),
+    cachedRequests: z.number().openapi({ description: 'Answered from audio kept from before, at no cost.' }),
+    characters: z.number(),
+    costUsd: z.number().openapi({ description: 'Estimated at list prices.' }),
+  })
+  .openapi('StorySpeech') satisfies z.ZodType<StorySpeech>;
 
 export const StoredStorySchema = z
   .object({
@@ -287,6 +298,7 @@ export const StoredStorySchema = z
     prompt: z.string(),
     request: z.record(z.string(), z.unknown()) as unknown as z.ZodType<StoredStory['request']>,
     usage: StoryUsageSchema.optional(),
+    speech: StorySpeechSchema.optional(),
   })
   .openapi('StoredStory') satisfies z.ZodType<StoredStory>;
 

@@ -26,7 +26,8 @@ import {
 } from './schemas.ts';
 import { scoreCandidates, TUNING } from './select.ts';
 import { tellStory } from './story.ts';
-import { synthesize, TTS_VOICES, ttsAvailable } from './tts.ts';
+import { speak } from './speech-cache.ts';
+import { TTS_VOICES, ttsAvailable } from './tts.ts';
 
 const TAG = 'Try the steps';
 
@@ -207,8 +208,8 @@ const speechRoute = createRoute({
   tags: [TAG],
   summary: 'Hear some text in an OpenAI voice',
   description:
-    'The same speech as `POST /api/tts`, with its inputs in the URL, so the playground can play it: the player ' +
-    'it shows for audio fetches the URL again, so each try asks OpenAI twice. Only when server speech is set up.',
+    'The same speech as `POST /api/tts`, with its inputs in the URL, so the playground can play it. Kept like the ' +
+    "app's speech, so the same words in the same voice are paid for once. Only when server speech is set up.",
   request: {
     query: z.object({
       text: z.string().trim().min(1).max(4000).openapi({ example: 'Welcome to Jabberjaw!' }),
@@ -229,15 +230,16 @@ export function addPlaygroundRoutes(app: OpenAPIHono) {
     if (!ttsAvailable()) return context.json({ error: "Server speech isn't set up.", help: '/api/playground' }, 404);
 
     const { text, voice } = context.req.valid('query');
-    const upstream = await synthesize(text, voice);
-    if (!upstream.ok || !upstream.body) {
-      console.error('[playground speech]', upstream.status, await upstream.text());
-      return context.json({ error: 'Speech failed.', help: '/api/playground' }, 502);
-    }
+    const speech = await speak(text, voice, (work) => context.executionCtx.waitUntil(work));
+    if (!speech) return context.json({ error: 'Speech failed.', help: '/api/playground' }, 502);
 
-    // Cacheable for a while, so the player's second fetch of this URL needn't ask OpenAI again.
-    return new Response(upstream.body, {
-      headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, max-age=600' },
+    // Cacheable for a while, so the player's second fetch of this URL needn't ask for it again.
+    return new Response(speech.audio, {
+      headers: {
+        'Content-Type': 'audio/mpeg',
+        'Cache-Control': 'private, max-age=600',
+        'X-Speech-Cache': speech.cached ? 'hit' : 'miss',
+      },
     });
   });
 

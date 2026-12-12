@@ -27,6 +27,10 @@
   // the first deploy that needs it; the Worker creates its own tables.
   "d1_databases": [{ "binding": "DB", "database_name": "jabberjaw" }],
 
+  // Spoken audio, kept so the same words in the same voice aren't paid for twice (server/speech-cache.ts).
+  // Like the database, it's created on the first deploy that needs it.
+  "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "jabberjaw-audio" }],
+
   // Production at https://jabberjaw.alanjay1.workers.dev, and each branch's preview at
   // https://<branch>-jabberjaw.alanjay1.workers.dev. A custom domain can be added later
   // (see docs/hosting.md).
@@ -45,5 +49,6 @@
 
     // The same database as production, so trips taken on a preview build are kept with the rest.
     "d1_databases": [{ "binding": "DB", "database_name": "jabberjaw" }],
+    "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "jabberjaw-audio" }],
   },
 }
