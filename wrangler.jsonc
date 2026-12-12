@@ -23,9 +23,11 @@
 
   "observability": { "enabled": true },
 
-  // Past trips and their stories (server/history.ts). Given only a name, the database is created on
-  // the first deploy that needs it; the Worker creates its own tables.
-  "d1_databases": [{ "binding": "DB", "database_name": "jabberjaw" }],
+  // Past trips and their stories (server/history.ts), in a database made in the dashboard. Preview
+  // builds need its id: they don't create a database given only a name. The Worker makes its tables.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "jabberjaw", "database_id": "378c2ca7-a668-4826-bbe7-05b38d01352e" },
+  ],
 
   // Production at https://jabberjaw.alanjay1.workers.dev, and each branch's preview at
   // https://<branch>-jabberjaw.alanjay1.workers.dev. A custom domain can be added later
@@ -44,6 +46,8 @@
     },
 
     // The same database as production, so trips taken on a preview build are kept with the rest.
-    "d1_databases": [{ "binding": "DB", "database_name": "jabberjaw" }],
+    "d1_databases": [
+      { "binding": "DB", "database_name": "jabberjaw", "database_id": "378c2ca7-a668-4826-bbe7-05b38d01352e" },
+    ],
   },
 }
