@@ -23,6 +23,10 @@
 
   "observability": { "enabled": true },
 
+  // Past trips and their stories (server/history.ts). Given only a name, the database is created on
+  // the first deploy that needs it; the Worker creates its own tables.
+  "d1_databases": [{ "binding": "DB", "database_name": "jabberjaw" }],
+
   // Production at https://jabberjaw.alanjay1.workers.dev, and each branch's preview at
   // https://<branch>-jabberjaw.alanjay1.workers.dev. A custom domain can be added later
   // (see docs/hosting.md).
@@ -38,5 +42,8 @@
       "JABBERJAW_EFFORT": "low",
       "OPENAI_TTS_MODEL": "gpt-4o-mini-tts",
     },
+
+    // The same database as production, so trips taken on a preview build are kept with the rest.
+    "d1_databases": [{ "binding": "DB", "database_name": "jabberjaw" }],
   },
 }

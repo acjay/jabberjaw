@@ -43,12 +43,15 @@ You need a Cloudflare account; the free plan is enough (see Costs below).
 
    Settings in `wrangler.jsonc` work the same way: preview builds don't get `vars`, only what's under `previews`. Keep `previews.vars` in step with `vars`.
 
+**Past trips are kept in a D1 database called `jabberjaw`** (`server/history.ts`). `wrangler.jsonc` names it without an id, so the first deploy creates it, and the Worker creates its tables the first time it's used: there's nothing to set up. Production and preview builds share it, so a trip taken on a preview build is kept with the rest. It's under **Storage & Databases** → **D1** in the dashboard, where its tables can be browsed and queried. If a deploy can't create it (for instance, its build token can't create databases), create it there with that name, and the next deploy will find it.
+
 **Don't import the screenshots repository** (`acjay/jabberjaw-screenshots`): it holds pull requests' screenshots, and builds of it would only use up build quota.
 
 ## Keys and costs
 
 **Anyone who can open the app can spend your Claude credit.** Each story is one Claude request (and, with the OpenAI voice, a few speech requests). The production and preview URLs are public unless protected. Ways to keep that in hand:
 
+- **Past trips can be read by anyone who can open the app,** through `/api/trips`: where each trip went, and its stories. Access keeps them private too.
 - Protect them with **Cloudflare Access** (setup step 2, or later under the Worker's **Settings** → **Domains & Routes**).
 - Set a monthly **spend limit** in the Claude Console, and in OpenAI's, if you add that key.
 
@@ -81,5 +84,6 @@ The free plans cover the hosting (check Cloudflare's current pricing pages):
 - **Workers:** 100,000 requests a day. Static files are free and unlimited. Time spent waiting on Claude doesn't count against the CPU limit.
 - **Builds:** 500 a month across the account, one at a time. Every push to a branch of a connected repository is one build.
 - **Access** (sign-in for the app): free for up to 50 users.
+- **D1** (past trips): 5 GB, and millions of reads and writes a day, far more than a trip uses.
 
 Claude and OpenAI bill separately, per request (see Keys and costs above).

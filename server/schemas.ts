@@ -9,6 +9,13 @@ import type { LatLon } from '../shared/geo.ts';
 import { EFFORTS, STORY_MODEL_IDS } from '../shared/models.ts';
 import type {
   Area,
+  StoredStory,
+  StoredTrip,
+  StoryPlayback,
+  StoryUsage,
+  TripStart,
+  TripSummary,
+  TripUpdate,
   Candidate,
   Capabilities,
   Route,
@@ -137,6 +144,7 @@ export const CapabilitiesSchema = z
       server: z.boolean().openapi({ description: 'Whether it can speak in OpenAI voices: only with an OpenAI key.' }),
       serverVoices: z.array(z.string()).openapi({ description: 'The OpenAI voices offered.' }),
     }),
+    history: z.boolean().openapi({ description: 'Whether it keeps past trips: only with a database.' }),
   })
   .openapi('Capabilities') satisfies z.ZodType<Capabilities>;
 
@@ -194,6 +202,12 @@ export const StoryRequestSchema = z
     subjectId: z.string().optional(),
     model: StoryModel.optional(),
     effort: StoryEffort.optional(),
+    tripId: z
+      .string()
+      .max(64)
+      .optional()
+      .openapi({ description: 'The trip it is for: with storyId, the story is kept.' }),
+    storyId: z.string().max(64).optional(),
   })
   .openapi('StoryRequest', {
     example: {
@@ -205,6 +219,81 @@ export const StoryRequestSchema = z
       told: [],
     },
   }) satisfies z.ZodType<StoryRequest>;
+
+// ---------------------------------------------------------------------------------------------
+// Past trips (server/history.ts)
+
+/** An id the app made: letters, digits and dashes, e.g. a UUID. */
+export const Id = z
+  .string()
+  .regex(/^[\w-]{8,64}$/, 'Use 8 to 64 letters, digits, dashes or underscores.')
+  .openapi({ example: '0b6f9c1e-5d3a-4a51-9a63-2f4f1c9e7d21' });
+
+export const TripStartSchema = z
+  .object({
+    id: Id,
+    startedAt: z.number().int(),
+    source: z.enum(['gps', 'spot', 'trip']),
+    mode: Mode,
+    label: z.string().max(200),
+  })
+  .openapi('TripStart') satisfies z.ZodType<TripStart>;
+
+const StoryPlaybackSchema = z
+  .object({
+    id: Id,
+    number: z.number().int().min(1),
+    startedAt: z.number().int(),
+    startedPos: LatLonSchema,
+    endedAt: z.number().int().optional(),
+    endedPos: LatLonSchema.optional(),
+  })
+  .openapi('StoryPlayback') satisfies z.ZodType<StoryPlayback>;
+
+export const TripUpdateSchema = z
+  .object({
+    endedAt: z.number().int().optional(),
+    trail: z.array(LatLonSchema).max(50_000).optional(),
+    stories: z.array(StoryPlaybackSchema).max(500).optional(),
+  })
+  .openapi('TripUpdate') satisfies z.ZodType<TripUpdate>;
+
+export const TripSummarySchema = TripStartSchema.extend({
+  endedAt: z.number().optional(),
+  storyCount: z.number(),
+  costUsd: z
+    .number()
+    .openapi({ description: 'What all the stories asked for on it cost, told or not, at list prices.' }),
+}).openapi('TripSummary') satisfies z.ZodType<TripSummary>;
+
+// Usage is kept as Claude's answer said it, so it's described loosely here.
+const StoryUsageSchema = z.record(z.string(), z.unknown()).openapi('StoryUsage') as unknown as z.ZodType<StoryUsage>;
+
+export const StoredStorySchema = z
+  .object({
+    id: z.string(),
+    tripId: z.string(),
+    createdAt: z.number(),
+    played: z.boolean(),
+    number: z.number().optional(),
+    startedAt: z.number().optional(),
+    startedPos: LatLonSchema.optional(),
+    endedAt: z.number().optional(),
+    endedPos: LatLonSchema.optional(),
+    subject: CandidateSchema,
+    title: z.string(),
+    text: z.string(),
+    placeLine: z.string(),
+    prompt: z.string(),
+    request: z.record(z.string(), z.unknown()) as unknown as z.ZodType<StoredStory['request']>,
+    usage: StoryUsageSchema.optional(),
+  })
+  .openapi('StoredStory') satisfies z.ZodType<StoredStory>;
+
+export const StoredTripSchema = TripSummarySchema.extend({
+  trail: z.array(LatLonSchema),
+  stories: z.array(StoredStorySchema),
+}).openapi('StoredTrip') satisfies z.ZodType<StoredTrip>;
 
 /** Each problem on its own line, after the field it's about, e.g. "mode: Use driving or walking." */
 export function describeIssues(error: z.ZodError): string {
