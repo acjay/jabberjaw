@@ -43,7 +43,7 @@ You need a Cloudflare account; the free plan is enough (see Costs below).
 
    Settings in `wrangler.jsonc` work the same way: preview builds don't get `vars`, only what's under `previews`. Keep `previews.vars` in step with `vars`.
 
-**Past trips are kept in a D1 database called `jabberjaw`** (`server/history.ts`). `wrangler.jsonc` names it without an id, so the first deploy creates it, and the Worker creates its tables the first time it's used: there's nothing to set up. Production and preview builds share it, so a trip taken on a preview build is kept with the rest. It's under **Storage & Databases** → **D1** in the dashboard, where its tables can be browsed and queried. If a deploy can't create it (for instance, its build token can't create databases), create it there with that name, and the next deploy will find it.
+**Past trips are kept in a D1 database called `jabberjaw`** (`server/history.ts`). It was created in the dashboard, and `wrangler.jsonc` names it with its id: preview builds need the id, since unlike `wrangler deploy` they don't create a database given only a name. The Worker creates its tables the first time it's used. Production and preview builds share it, so a trip taken on a preview build is kept with the rest. It's under **Storage & Databases** → **D1** in the dashboard, where its tables can be browsed and queried. To start again with a new database, create it there and put its id in both places in `wrangler.jsonc`.
 
 **Don't import the screenshots repository** (`acjay/jabberjaw-screenshots`): it holds pull requests' screenshots, and builds of it would only use up build quota.
 
