@@ -5,6 +5,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
+import { PastTrips } from './PastTrips.tsx';
 import { presetSettings, ROUTES } from './routes.ts';
 import { loadSettings, type Settings } from './store.ts';
 import { Trip } from './trip.ts';
@@ -40,11 +41,14 @@ function startingSettings(): Settings {
   return settings;
 }
 
-const settings = startingSettings();
-const trip = new Trip(settings);
+/** /history lists past trips, and /history/<id> shows one; any other address is the app. */
+const history = location.pathname.match(/^\/history(?:\/(?<id>[\w-]+))?\/?$/);
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App trip={trip} initialSettings={settings} />
-  </StrictMode>,
+  <StrictMode>{history ? <PastTrips tripId={history.groups?.id} /> : <StartApp />}</StrictMode>,
 );
+
+function StartApp() {
+  const settings = startingSettings();
+  return <App trip={new Trip(settings)} initialSettings={settings} />;
+}
