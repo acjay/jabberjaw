@@ -47,3 +47,13 @@ export function compassWord(bearing: number): string {
   const words = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
   return words[Math.round(bearing / 45) % 8];
 }
+
+/** Where a traveler would be after going this far on this bearing (flat; fine for a few kilometers). */
+export function travel(from: LatLon, bearing: number, meters: number): LatLon {
+  const north = Math.cos(toRadians(bearing)) * meters;
+  const east = Math.sin(toRadians(bearing)) * meters;
+  return {
+    lat: from.lat + toDegrees(north / EARTH_RADIUS_M),
+    lon: from.lon + toDegrees(east / (EARTH_RADIUS_M * Math.cos(toRadians(from.lat)))),
+  };
+}
