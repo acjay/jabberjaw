@@ -6,11 +6,14 @@
  *
  * Each story and trip takes feedback, a thumbs up or down and a note, kept on the server. A trip, or
  * all of them, can be downloaded as JSON or as Markdown, to read or to paste into a conversation.
+ *
+ * Each person sees their own trips, and what they've spent today against their limit. An admin
+ * sees everyone's trips, with who took each, and what each person has spent.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { distanceM, type LatLon } from '../shared/geo.ts';
 import { describeConfig } from '../shared/models.ts';
-import type { Feedback, StoredStory, StoredTrip, TripSummary } from '../shared/types.ts';
+import type { Feedback, Me, PersonSpending, StoredStory, StoredTrip, TripSummary } from '../shared/types.ts';
 import { Narrator } from './narrator.ts';
 import { loadSettings } from './store.ts';
 import { type MapStory, StoryMap } from './TripStories.tsx';
@@ -29,18 +32,87 @@ export function PastTrips({ tripId }: { tripId?: string }) {
 
 function TripList() {
   const [trips, setTrips] = useState<TripSummary[]>();
+  const [me, setMe] = useState<Me>();
   const [problem, setProblem] = useState<string>();
 
   useEffect(() => {
     getJson<TripSummary[]>('/api/trips').then(setTrips, (error) => setProblem(String(error.message ?? error)));
+    getJson<Me>('/api/me').then(setMe, () => undefined);
   }, []);
 
   if (problem) return <p className="error">{problem}</p>;
 
   if (!trips) return <p className="mode-hint">Loading…</p>;
 
-  if (!trips.length) return <p className="mode-hint">No trips yet. Each trip you take is kept here.</p>;
+  return (
+    <>
+      {me && <SignedIn me={me} />}
+      {me?.admin && <Spending />}
+      {trips.length ? (
+        <Trips trips={trips} showOwner={!!me?.admin} />
+      ) : (
+        <p className="mode-hint">No trips yet. Each trip you take is kept here.</p>
+      )}
+    </>
+  );
+}
 
+/** Who's signed in, and what they've spent today. */
+function SignedIn({ me }: { me: Me }) {
+  const spent = dollars(me.spentTodayUsd);
+  return (
+    <p className="mode-hint signed-in">
+      {me.person === 'local' ? 'Not signed in' : `Signed in as ${me.person}`}
+      {me.admin && ' (admin)'} ·{' '}
+      {me.dailyLimitUsd ? `${spent} of today's ${dollars(me.dailyLimitUsd)}` : `${spent} today`}
+    </p>
+  );
+}
+
+/** What each person has spent, for an admin. */
+function Spending() {
+  const [people, setPeople] = useState<PersonSpending[]>();
+  useEffect(() => {
+    getJson<PersonSpending[]>('/api/spending').then(setPeople, () => undefined);
+  }, []);
+
+  if (!people?.length) return null;
+
+  return (
+    <details className="spending">
+      <summary>What each person has spent</summary>
+      <div className="spending-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Who</th>
+              <th>Today</th>
+              <th>7 days</th>
+              <th>In all</th>
+              <th>Stories</th>
+              <th>Last used</th>
+            </tr>
+          </thead>
+          <tbody>
+            {people.map((person) => (
+              <tr key={person.person}>
+                <td>{person.person}</td>
+                <td>{dollars(person.todayUsd)}</td>
+                <td>{dollars(person.weekUsd)}</td>
+                <td>{dollars(person.totalUsd)}</td>
+                <td>{person.stories}</td>
+                <td>{new Date(person.lastAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mode-hint">At list prices. Days start at midnight UTC.</p>
+    </details>
+  );
+}
+
+function Trips({ trips, showOwner }: { trips: TripSummary[]; showOwner: boolean }) {
   return (
     <>
       <ExportLinks base="/api/export" what="every trip" />
@@ -50,6 +122,7 @@ function TripList() {
             <a href={`/history/${trip.id}`}>{trip.label}</a>
             <div className="why">
               {[
+                showOwner && (trip.owner ?? 'from before sign-ins'),
                 when(trip.startedAt),
                 trip.endedAt && duration(trip.endedAt - trip.startedAt),
                 `${trip.storyCount} ${trip.storyCount === 1 ? 'story' : 'stories'}`,

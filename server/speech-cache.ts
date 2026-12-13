@@ -3,7 +3,8 @@
  * voice are paid for once: a story played again, from past trips, costs nothing more.
  *
  * `speak` is the entry point: the audio from the bucket if it's there, otherwise from OpenAI
- * (tts.ts), kept for next time. It returns undefined when OpenAI fails. A bucket that fails is
+ * (tts.ts), kept for next time. It returns undefined when OpenAI fails, or with `onlySaved` when
+ * the audio wasn't kept before. A bucket that fails is
  * logged and passed over, so speech still works without it.
  */
 import { env } from 'cloudflare:workers';
@@ -23,6 +24,7 @@ export async function speak(
   text: string,
   requestedVoice: string,
   keep: (write: Promise<unknown>) => void,
+  { onlySaved = false } = {},
 ): Promise<Speech | undefined> {
   const voice = knownVoice(requestedVoice);
   const model = env.OPENAI_TTS_MODEL;
@@ -35,6 +37,8 @@ export async function speak(
   } catch (error) {
     console.error('[speech-cache] read', error);
   }
+
+  if (onlySaved) return undefined;
 
   const upstream = await synthesize(text, voice);
   if (!upstream.ok) {
