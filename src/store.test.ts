@@ -16,13 +16,43 @@ describe('loadSettings', () => {
     expect(loadSettings()).toMatchObject({ source: 'gps', testSource: 'spot' });
   });
 
-  it('keeps a test source saved before the Live/Test switch, for Test to go back to', () => {
+  it('turns a fixed route saved before the Live/Test switch into its preset trip', () => {
     save({ source: 'pch' });
-    expect(loadSettings()).toMatchObject({ source: 'pch', testSource: 'pch' });
+    expect(loadSettings()).toMatchObject({
+      source: 'trip',
+      testSource: 'trip',
+      tripFrom: { kind: 'point', lat: 36.6002, lon: -121.8947 },
+      tripTo: { kind: 'point', lat: 36.2704, lon: -121.8081 },
+      tripMode: 'driving',
+    });
   });
 
-  it('keeps the saved test source while Live', () => {
-    save({ source: 'gps', testSource: 'route66' });
-    expect(loadSettings()).toMatchObject({ source: 'gps', testSource: 'route66' });
+  it('turns a saved fixed route into its preset trip while Live', () => {
+    save({ source: 'gps', testSource: 'lower-manhattan' });
+    expect(loadSettings()).toMatchObject({ source: 'gps', testSource: 'trip', tripMode: 'walking' });
+  });
+
+  it('keeps a spot or a trip as they were saved', () => {
+    const metuchen = { kind: 'named', name: 'Metuchen' };
+    save({ source: 'trip', testSource: 'trip', tripFrom: metuchen, tripTo: { kind: 'named', name: 'Edison' } });
+    expect(loadSettings()).toMatchObject({ source: 'trip', testSource: 'trip', tripFrom: metuchen });
+
+    save({ source: 'gps', testSource: 'spot' });
+    expect(loadSettings()).toMatchObject({ source: 'gps', testSource: 'spot' });
+  });
+
+  it('reads places and headings saved as text by earlier versions', () => {
+    save({ spot: '40.5435, -74.3632', spotHeading: '90', tripFrom: 'Metuchen', tripTo: '' });
+    expect(loadSettings()).toMatchObject({
+      spot: { kind: 'point', lat: 40.5435, lon: -74.3632 },
+      spotHeading: 90,
+      tripFrom: { kind: 'named', name: 'Metuchen' },
+      tripTo: null,
+    });
+  });
+
+  it("gives a setting that can't be read its default, and keeps the rest", () => {
+    save({ spotHeading: 17, rate: 'fast', length: 'epic', spot: { kind: 'point', lat: 95, lon: 0 }, gap: 6 });
+    expect(loadSettings()).toMatchObject({ spotHeading: null, rate: 1, length: 'medium', spot: null, gap: 6 });
   });
 });

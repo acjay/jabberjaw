@@ -62,16 +62,21 @@ Open http://localhost:5173.
 Switch the page from **Live** to **Test** at the top (stop a trip first). Either of these works on a
 preview build too, which is the easiest way to hear real stories:
 
-- **A spot you pick.** Set **Try it** to **At a spot I pick**, and click (or tap) the map. A menu
+- **A spot you pick.** Leave **Travel to a destination** unchecked, and click (or tap) the map. A menu
   asks how you're passing: **Walk here**, or **Drive here** at city or highway speed, heading one
   of eight ways (what's ahead then scores higher, as on a real trip, and a faster driver's stories
   reach farther). **Find** a place by name to jump there. Press **Start**, and the narrator stays
   there, telling one story after another, as if you were passing by. A link does the same:
   `/?at=Bixby Creek Bridge`, or `/?at=Fenway Park&mode=walking`. The map is
   [Leaflet](https://leafletjs.com) with OpenStreetMap's tiles.
-- **A simulated route.** Set **Try it** to a simulated route, or open `/?sim=pch`. Routes include
+- **A trip.** Check **Travel to a destination**, click the map, and choose **Start here**, then
+  click again and choose **End here** (or **Find** each by name). Choose **Car** or **Foot**, and
+  the router (`/api/route`, the OpenStreetMap community's free router) draws the way between them.
+  Press **Start**, and the app travels the route in simulated time, at the **Simulation speed**,
+  telling stories as it goes; a blue dot shows where you are. **Preset** has a few ready-made trips:
   Highway 1 down to Big Sur, Route 66 into Flagstaff, US 1 in New Jersey, and walks through Lower
-  Manhattan and Boston's Freedom Trail (all in `src/routes.ts`).
+  Manhattan and Boston's Freedom Trail (in `src/routes.ts`). A link does the same: `/?sim=pch`, or
+  `/?from=Metuchen, NJ&to=New Brunswick, NJ&mode=driving`.
 
 Phones only allow GPS on HTTPS pages, so for a real-world test use a preview build rather than
 `http://<laptop-ip>:5173`.
@@ -126,10 +131,9 @@ edit one to try another place, or keep it as a link:
 
 ### Previewing a trip
 
-`/trip`, linked from Test mode, previews a whole trip without taking it: pick where it starts and
-ends, and it shows the stories the app would tell along the way, and when, on a map and a
-timeline. It gets the route from `/api/route` (the OpenStreetMap community's free router), then
-travels it on paper (`src/trip-plan.ts`): at each moment it asks what the app would tell there,
+Under a Test trip's map, **Preview the trip** shows the stories the app would tell along the way,
+and when, without taking it: on the map, and in a timeline with the turns between them. It travels
+the route on paper (`src/trip-plan.ts`): at each moment it asks what the app would tell there,
 times the story by its words at a speaking pace, and moves on to where the traveler would be when
 it ends, plus the pause between stories.
 
@@ -142,9 +146,10 @@ it ends, plus the pause between stories.
   told another way afterwards. The summary totals the cost of each version, and **Download this
   preview as JSON** saves everything, usage included, for analysis.
 
-The timing is rough on purpose: the router's speeds without traffic, a few seconds for each story to
-start, and an even speaking pace. The inputs go in the page's address, so a preview can be shared
-or run again later, e.g. `/trip?from=Metuchen, NJ&to=New Brunswick, NJ`.
+Story length, style notes and the pause between stories come from **Settings**. The timing is rough
+on purpose: the router's speeds without traffic, a few seconds for each story to start, and an even
+speaking pace. Previewing puts the trip and its choices in the page's address, so a preview can be
+shared or run again later, e.g. `/?from=Metuchen, NJ&to=New Brunswick, NJ&tell=stories`.
 
 ## Development
 
