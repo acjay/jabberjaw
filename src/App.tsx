@@ -60,7 +60,7 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
       </header>
 
       <main>
-        <TripMode settings={settings} running={on} position={state.fix} onChange={changeSettings} />
+        <TripMode settings={settings} isRunning={on} position={state.fix} onChange={changeSettings} />
 
         <NowTelling now={state.now} />
 
