@@ -23,6 +23,13 @@ Keep the header when editing such a document. Don't add it to documents a person
 - **Keep the description current.** When a later commit changes what the pull request does, update the description to match. Replace screenshots that no longer match what the pull request does, or say plainly which ones show an earlier state.
 - **Before a follow-up, check what actually merged.** A pull request can merge before its last commits are pushed. Compare `git log origin/<default>..origin/<branch>`. If commits were left behind, cherry-pick them onto a new branch from the default branch and open a follow-up pull request that says so.
 
+## Review comments
+
+- **Watch your pull requests.** After opening one, subscribe to its activity (in a Claude Code cloud session, `subscribe_pr_activity`), so comments, reviews and build results come to the session as they happen, rather than polling.
+  - Watching costs nothing while the pull request is quiet. Each event that arrives wakes the session for a short turn, which does use usage. The host's bot editing its build comment counts as an event, so a busy stack costs a little on every push.
+- **Answer every comment that asks for a change.** Make the change, merge it up any stack, then reply on the comment's thread: what changed, and in which commit. If it can't or shouldn't be done, reply saying why instead.
+- **A comment that starts `Style:` or `Code style:` is a rule for every project,** not just that line. Fix it across the codebase (in its own pull request if it touches more than the one under review), and add the rule to **Code style** below, in a pull request to acjay/devops. A rule that only fits one project goes in that project's `CLAUDE.md` instead.
+
 ## Hosting
 
 - **Projects host on Cloudflare Workers by default:** production from the default branch, and a preview build at its own URL for every other branch.
@@ -80,9 +87,21 @@ Run the project's formatter, type checker and tests before every commit.
   - after every early `return`, `continue`, `break` or `throw`.
 - **Descriptive names, never single letters,** not even in a lambda, a loop or a `catch`: name a variable for what it holds, e.g. `candidate`, `error`, `fraction`.
 - **Brief comments on intent:** why, not what.
+- **Name booleans for what they say,** with `is` or `are` (`isTrip`, `isPaused`), or `has`, `was`, `can` or `should` where `is` reads awkwardly (`hasArrived`, `shouldWaitForMovement`). Functions that answer yes or no too (`isFirstVisit()`). Names fixed from outside, such as database columns or another app's API fields, keep theirs.
+- **Name and document constants** outside the expressions that use them, e.g. `const METERS_PER_MILE = 1609.344` with a comment on what it is, rather than a bare `1609.344` in a calculation. Share one definition wherever the same number is needed.
+- **Use structured types, not strings,** for values that aren't truly free text: a union of literals, a discriminated union or a number type. Text can come in as a string (a link, a form, data saved by an older version), but turn it into the constrained type where it enters, and work with that type everywhere after.
 - **Document each module's main entry points:** what they do, what they take, and how they fail.
 - **Comment each call to an outside API:** which API it is, with a link to its docs, and what the call asks for.
 - **In TypeScript, prefer `type` to `interface`,** e.g. `type Fix = LatLon & { … }` rather than `interface Fix extends LatLon`.
+
+### Data from outside
+
+- **In TypeScript, parse data from outside the program with Zod schemas,** never by casting it or checking it by hand. That's anything the program didn't make itself: request bodies and query strings, other services' responses, files, and whatever it reads back from storage (`localStorage`, a database).
+  - Parsing gives typed data, or an error that says which field is wrong. Use `safeParse` where a bad input gets an answer, e.g. a 400 that names the field.
+  - Let the schema convert values too (`z.coerce.number()`, `.default()`, `.transform()`), so the code after it gets values it can use.
+  - Where a type is shared with code that doesn't load Zod (e.g. a browser app), declare the `type`, and hold its schema to it with `satisfies z.ZodType<…>`.
+- **For an HTTP API,** declare each route's inputs and outputs as Zod schemas (e.g. with Hono's `@hono/zod-openapi`), so the same schemas check each request and generate the API's OpenAPI spec.
+- **In another language,** use its standard equivalent, e.g. Pydantic in Python or serde in Rust.
 
 ### Regular expressions
 
