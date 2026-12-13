@@ -16,7 +16,7 @@ import { type Fix, GpsSource, type LocationSource, RouteSource, SpotSource } fro
 import { Narrator } from './narrator.ts';
 import type { VoiceSettings } from './voice.ts';
 import { fetchRoute } from './route-client.ts';
-import { findSpot } from './spot.ts';
+import { findSpot, placeText, type Place } from './spot.ts';
 import { addToHistory, clearHistory, firstVisit, loadHistory, type Settings } from './store.ts';
 import { TripRecord } from './trip-record.ts';
 import { aheadOf, isStale, PreparedStory } from './upcoming.ts';
@@ -516,9 +516,10 @@ export class Trip {
   /** What the trip is called in the list of past trips. */
   private tripLabel(): string {
     const { source, spot, tripFrom, tripTo } = this.settings;
-    if (source === 'spot') return `At ${this.state.spotLabel ?? spot}`;
+    const named = (place: Place | null) => (place ? placeText(place) : '?');
+    if (source === 'spot') return `At ${this.state.spotLabel ?? named(spot)}`;
 
-    if (source === 'trip') return `${tripFrom} to ${tripTo}`;
+    if (source === 'trip') return `${named(tripFrom)} to ${named(tripTo)}`;
 
     return `Live, ${new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`;
   }
