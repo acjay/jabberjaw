@@ -113,7 +113,9 @@ edit one to try another place, or keep it as a link:
   `server/prompts.ts`.
 - `/api/playground/story?at=36.3715,-121.9018&heading=180&length=short`: the story itself. It asks
   Claude, as the app would, and shows the story as plain text as it's written. Takes the same
-  inputs as `prompt`. Unlike the other steps, it costs a call to Claude.
+  inputs as `prompt`, plus `model` and `effort` to try other models and effort levels (the choices are
+  in `shared/models.ts`, with their prices). Unlike the other steps, it costs a call to Claude: its
+  last line says what it cost, at list prices.
 - `/listen?at=36.3715,-121.9018&heading=180&length=short` (linked from the story step):
   the same story, spoken as it's written by the app's narrator, in the browser's voice or an
   OpenAI voice. A page rather than JSON, since it plays sound.
@@ -121,6 +123,28 @@ edit one to try another place, or keep it as a link:
   grounded in.
 - `/api/playground/speech?text=Welcome to Jabberjaw!&voice=ash`: some text in an OpenAI voice, which
   the playground can play (it can't play `POST /api/tts`'s answer). Asks OpenAI twice each try.
+
+### Previewing a trip
+
+`/trip`, linked from Test mode, previews a whole trip without taking it: pick where it starts and
+ends, and it shows the stories the app would tell along the way, and when, on a map and a
+timeline. It gets the route from `/api/route` (the OpenStreetMap community's free router), then
+travels it on paper (`src/trip-plan.ts`): at each moment it asks what the app would tell there,
+times the story by its words at a speaking pace, and moves on to where the traveler would be when
+it ends, plus the pause between stories.
+
+- **Subjects only** is free and quick: it asks the scores step which subject would be picked, and
+  times each story by its length's target words.
+- **Full stories** asks Claude once a story, as the app would, and times each by its real words.
+  Each story can be told in up to four versions, each with its own model and effort, to compare
+  them: the first picks the subject and times the trip, and the others tell the same subject from
+  the same place. Each story shows its versions as tabs, with what each took and cost, and can be
+  told another way afterwards. The summary totals the cost of each version, and **Download this
+  preview as JSON** saves everything, usage included, for analysis.
+
+The timing is rough on purpose: the router's speeds without traffic, a few seconds for each story to
+start, and an even speaking pace. The inputs go in the page's address, so a preview can be shared
+or run again later, e.g. `/trip?from=Metuchen, NJ&to=New Brunswick, NJ`.
 
 ## Development
 

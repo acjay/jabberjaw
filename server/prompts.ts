@@ -3,13 +3,14 @@
  */
 import { angleDiff, compassWord } from '../shared/geo.ts';
 import type { Candidate, StoryLength, StoryRequest } from '../shared/types.ts';
+import { STORY_WORDS } from '../shared/story.ts';
 import type { Place } from './context.ts';
 
 /** How long each story length runs, as the model is told it. */
 export const WORDS: Record<StoryLength, string> = {
-  short: 'about 130 words (under a minute)',
-  medium: 'about 280 words (around two minutes)',
-  long: 'about 430 words (around three minutes)',
+  short: `about ${STORY_WORDS.short} words (under a minute)`,
+  medium: `about ${STORY_WORDS.medium} words (around two minutes)`,
+  long: `about ${STORY_WORDS.long} words (around three minutes)`,
 };
 
 /** Who the narrator is and how it tells stories: the same for every story. */
