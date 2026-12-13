@@ -79,6 +79,23 @@ export type Spot = LatLon & {
   label: string;
 };
 
+/** A point along a route, with the seconds and meters from the start to it. */
+export type RoutePoint = LatLon & { t: number; d: number };
+
+/** A turn along a route: where it is, what to do there, and the seconds and meters from the start. */
+export type RouteStep = { instruction: string; road: string; location: LatLon; t: number; d: number };
+
+/** A turn-by-turn route between two points (GET /api/route), timed for walking or driving. */
+export type Route = {
+  mode: TravelMode;
+  distanceM: number;
+  durationS: number;
+
+  /** The route's line, from start to finish. */
+  points: RoutePoint[];
+  steps: RouteStep[];
+};
+
 /** What a deployment can do, which depends on its keys and settings (GET /api/capabilities). */
 export type Capabilities = {
   voice: {

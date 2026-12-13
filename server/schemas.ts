@@ -6,7 +6,7 @@
  */
 import { z } from '@hono/zod-openapi';
 import type { LatLon } from '../shared/geo.ts';
-import type { Candidate, Capabilities, ScoredCandidate, Spot, StoryRequest, Told } from '../shared/types.ts';
+import type { Candidate, Capabilities, Route, ScoredCandidate, Spot, StoryRequest, Told } from '../shared/types.ts';
 
 /** Wikipedia's geosearch goes no farther. */
 export const MAX_RADIUS_M = 10_000;
@@ -115,6 +115,28 @@ export const CapabilitiesSchema = z
   .openapi('Capabilities') satisfies z.ZodType<Capabilities>;
 
 export const SpotSchema = LatLonSchema.extend({ label: z.string() }).openapi('Spot') satisfies z.ZodType<Spot>;
+
+export const RouteSchema = z
+  .object({
+    mode: Mode,
+    distanceM: z.number(),
+    durationS: z.number().openapi({ description: "The router's estimate, without traffic." }),
+    points: z
+      .array(LatLonSchema.extend({ t: z.number(), d: z.number() }))
+      .openapi({ description: "The route's line, each point with the seconds (t) and meters (d) from the start." }),
+    steps: z
+      .array(
+        z.object({
+          instruction: z.string().openapi({ example: 'Turn left onto US 1 Lincoln Highway' }),
+          road: z.string(),
+          location: LatLonSchema,
+          t: z.number(),
+          d: z.number(),
+        }),
+      )
+      .openapi({ description: 'Each turn, with the seconds (t) and meters (d) from the start to it.' }),
+  })
+  .openapi('Route') satisfies z.ZodType<Route>;
 
 export const ToldSchema = z
   .object({ subjectId: z.string(), subjectName: z.string(), title: z.string(), at: z.number() })

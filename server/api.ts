@@ -9,7 +9,17 @@ import { HTTPException } from 'hono/http-exception';
 import type { StoryEvent, StoryRequest } from '../shared/types.ts';
 import { enrich, gatherSurroundings, geocode } from './context.ts';
 import { addPlaygroundRoutes } from './playground.ts';
-import { CapabilitiesSchema, describeIssues, ErrorSchema, SpotSchema, StoryRequestSchema } from './schemas.ts';
+import { findRoute } from './route.ts';
+import {
+  At,
+  CapabilitiesSchema,
+  describeIssues,
+  ErrorSchema,
+  Mode,
+  RouteSchema,
+  SpotSchema,
+  StoryRequestSchema,
+} from './schemas.ts';
 import { scoreCandidates, TUNING } from './select.ts';
 import { tellStory } from './story.ts';
 import { synthesize, TTS_VOICES, ttsAvailable } from './tts.ts';
@@ -122,6 +132,44 @@ api.openapi(
     } catch (error) {
       console.error('[geocode]', error);
       return context.json({ error: 'Geocoding failed.', help: HELP }, 502);
+    }
+  },
+);
+
+api.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/route',
+    tags: [TAG],
+    summary: 'A turn-by-turn route between two points',
+    description:
+      "For previewing the stories along a trip without taking it. From the OpenStreetMap community's free router, " +
+      'timed for driving (without traffic) or walking.',
+    request: {
+      query: z.object({
+        from: At.openapi({ param: { name: 'from', in: 'query' }, example: '40.5435,-74.3632' }),
+        to: At.openapi({ param: { name: 'to', in: 'query' }, example: '40.4862,-74.4518' }),
+        mode: Mode.default('driving'),
+      }),
+    },
+    responses: {
+      200: { description: 'The route', content: { 'application/json': { schema: RouteSchema } } },
+      400: { description: 'Not valid points', content: { 'application/json': { schema: ErrorSchema } } },
+      404: { description: 'No route between them', content: { 'application/json': { schema: ErrorSchema } } },
+      502: { description: 'The router failed', content: { 'application/json': { schema: ErrorSchema } } },
+    },
+  }),
+  async (context) => {
+    const { from, to, mode } = context.req.valid('query');
+
+    try {
+      const route = await findRoute(from, to, mode);
+      if (!route) return context.json({ error: `No ${mode} route between those points.`, help: HELP }, 404);
+
+      return context.json(route, 200);
+    } catch (error) {
+      console.error('[route]', error);
+      return context.json({ error: 'Routing failed.', help: HELP }, 502);
     }
   },
 );

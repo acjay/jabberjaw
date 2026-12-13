@@ -9,7 +9,7 @@
 import { bearingDeg, distanceM, type LatLon } from '../shared/geo.ts';
 import type { Candidate, Spot } from '../shared/types.ts';
 
-const USER_AGENT = 'Jabberjaw/0.1 (location-aware narration prototype)';
+export const USER_AGENT = 'Jabberjaw/0.1 (location-aware narration prototype)';
 const WIKI_API = 'https://en.wikipedia.org/w/api.php';
 
 /** Where the traveler is, from reverse geocoding: the road they're on and the areas around it. */
