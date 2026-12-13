@@ -46,6 +46,9 @@ export class Narrator {
   private audio = new Audio();
   private fetches = new AbortController();
 
+  /** The story being told, if it's kept: its speech's cost is kept with it. Cleared by reset(). */
+  storyId?: string;
+
   constructor(public voice: VoiceSettings) {}
 
   /** Call from a user gesture (the Start button) so mobile browsers allow audio later. */
@@ -68,6 +71,7 @@ export class Narrator {
     this.ended = false;
     this.playing = false;
     this.current = undefined;
+    this.storyId = undefined;
     speechSynthesis.cancel();
     this.audio.pause();
     this.resolveFinished();
@@ -100,9 +104,10 @@ export class Narrator {
     this.maybeFinished();
   }
 
-  /** Speak something complete, e.g. the welcome message. */
-  say(text: string): Promise<void> {
+  /** Speak something complete, e.g. the welcome message, or a kept story (`storyId`) played again. */
+  say(text: string, storyId?: string): Promise<void> {
     this.reset();
+    this.storyId = storyId;
     this.push(text);
     this.end();
     return this.finished();
@@ -161,7 +166,7 @@ export class Narrator {
       const res = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, voice: this.voice.serverVoice }),
+        body: JSON.stringify({ text, voice: this.voice.serverVoice, storyId: this.storyId }),
         signal: this.fetches.signal,
       });
 

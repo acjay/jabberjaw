@@ -42,6 +42,8 @@ near the end, ask for the next one, aimed at where you'll be; rest a few seconds
   them, and `/api/trips/{id}` gives one in full, including stories asked for early and then dropped.
 - **Lets you look back.** **Past trips** (`/history`, `src/PastTrips.tsx`) lists them. Each trip has its
   map and its stories, which you can play again, with what each one cost and how it was asked for.
+- **Pays for speech once.** An OpenAI voice's audio is kept (R2, `server/speech-cache.ts`), so the same
+  words in the same voice are free the second time, and what each story's speech cost is kept with it.
 - **Shows where each story was told.** "This trip's stories" maps where you've been, with each story's
   start (▶) and end (■), and what it was about: a dot for a place, or the outline of a town, county,
   neighborhood, state or road (`/api/area`, from OpenStreetMap).
@@ -140,7 +142,7 @@ edit one to try another place, or keep it as a link:
 - `/api/playground/background?title=Bixby Creek Bridge`: the Wikipedia intro a story would be
   grounded in.
 - `/api/playground/speech?text=Welcome to Jabberjaw!&voice=ash`: some text in an OpenAI voice, which
-  the playground can play (it can't play `POST /api/tts`'s answer). Asks OpenAI twice each try.
+  the playground can play (it can't play `POST /api/tts`'s answer). Kept like the app's speech.
 
 ### Previewing a trip
 

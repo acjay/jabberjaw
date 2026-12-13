@@ -48,7 +48,7 @@ function TripList() {
               when(trip.startedAt),
               trip.endedAt && duration(trip.endedAt - trip.startedAt),
               `${trip.storyCount} ${trip.storyCount === 1 ? 'story' : 'stories'}`,
-              dollars(trip.costUsd),
+              dollars(trip.costUsd + trip.speechCostUsd),
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -96,7 +96,9 @@ function TripPage({ id }: { id: string }) {
     narrator.current.unlock();
     setPlaying(story.id);
     setChosen(story.number ?? chosen);
-    await narrator.current.say(`${story.title}. ${story.text}`);
+
+    // Spoken as it was on the trip, the text without its title, so an OpenAI voice's audio is reused.
+    await narrator.current.say(story.text, story.id);
     setPlaying((current) => (current === story.id ? undefined : current));
   };
 
@@ -108,10 +110,14 @@ function TripPage({ id }: { id: string }) {
           trip.endedAt && duration(trip.endedAt - trip.startedAt),
           trip.mode === 'driving' ? 'by car' : 'on foot',
           `${trip.storyCount} ${trip.storyCount === 1 ? 'story' : 'stories'}`,
-          `${dollars(trip.costUsd)} in all`,
+          `${dollars(trip.costUsd + trip.speechCostUsd)} in all`,
         ]
           .filter(Boolean)
           .join(' · ')}
+        <span className="trip-cost">
+          Claude: {dollars(trip.costUsd)}. Speech: {dollars(trip.speechCostUsd)}
+          {trip.speechCostUsd > 0 && ' (estimated)'}.
+        </span>
         {dropped.length > 0 && (
           <span className="trip-cost">
             Of that, {dollars(droppedCost)} was for {dropped.length} {dropped.length === 1 ? 'story' : 'stories'} asked
@@ -208,9 +214,18 @@ export function describeCost(story: StoredStory): string {
     `${usage.inputTokens} tokens in, ${usage.outputTokens} out`,
     usage.costUsd !== undefined ? `Claude: ${dollars(usage.costUsd)}` : 'Claude: price unknown',
     usage.msToFirstText !== undefined && `first words after ${(usage.msToFirstText / 1000).toFixed(1)} s`,
+    describeSpeech(story),
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+/** What an OpenAI voice's speech of a story cost, and how much of it was played from saved audio. */
+function describeSpeech({ speech }: StoredStory): string | undefined {
+  if (!speech) return undefined;
+
+  const saved = speech.cachedRequests ? `, ${speech.cachedRequests} of ${speech.requests} parts from saved audio` : '';
+  return `speech: about ${dollars(speech.costUsd)}${saved}`;
 }
 
 /** A stored story, for the map: its stretch of the trail is between the trail's nearest points to where it started and ended. */
