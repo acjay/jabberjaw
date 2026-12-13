@@ -16,6 +16,7 @@ import type { Route } from '../shared/types.ts';
 import type { Fix } from './location.ts';
 import { fetchRoute } from './route-client.ts';
 import { presetSettings, ROUTES } from './routes.ts';
+import { placeText, samePlace } from './spot.ts';
 import { settingSetter } from './setting.ts';
 import type { Settings } from './store.ts';
 import { TestMap } from './TestMap.tsx';
@@ -42,7 +43,8 @@ export function TripMode({ settings, running, position, onChange }: TripModeProp
   const [selected, setSelected] = useState<number>();
   const preset = ROUTES.find(
     (candidate) =>
-      presetSettings(candidate).tripFrom === settings.tripFrom && presetSettings(candidate).tripTo === settings.tripTo,
+      samePlace(presetSettings(candidate).tripFrom, settings.tripFrom) &&
+      samePlace(presetSettings(candidate).tripTo, settings.tripTo),
   );
 
   // A new route's preview starts empty.
@@ -177,10 +179,14 @@ function useTripRoute(settings: Settings, wanted: boolean) {
   const [problem, setProblem] = useState<string>();
   const { tripFrom, tripTo, tripMode } = settings;
 
+  // Effects compare by identity, so they're keyed by the places' text: the same place, saved again, isn't a new trip.
+  const fromKey = tripFrom && placeText(tripFrom);
+  const toKey = tripTo && placeText(tripTo);
+
   useEffect(() => {
     setRoute(undefined);
     setProblem(undefined);
-    if (!wanted || !tripFrom.trim() || !tripTo.trim()) return;
+    if (!wanted || !tripFrom || !tripTo) return;
 
     const controller = new AbortController();
     fetchRoute(tripFrom, tripTo, tripMode, controller.signal)
@@ -189,16 +195,16 @@ function useTripRoute(settings: Settings, wanted: boolean) {
         if (!controller.signal.aborted) setProblem(error instanceof Error ? error.message : String(error));
       });
     return () => controller.abort();
-  }, [wanted, tripFrom, tripTo, tripMode]);
+  }, [wanted, fromKey, toKey, tripMode]);
 
   return { route, problem };
 }
 
 /** The trip, in words, under the map. */
 function describeTrip(settings: Settings, route: Route | undefined, problem: string | undefined): string {
-  if (!settings.tripFrom.trim()) return 'Click the map, and choose "Start here".';
+  if (!settings.tripFrom) return 'Click the map, and choose "Start here".';
 
-  if (!settings.tripTo.trim()) return 'Now click where it ends, and choose "End here".';
+  if (!settings.tripTo) return 'Now click where it ends, and choose "End here".';
 
   if (problem) return problem;
 

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { distanceM, METERS_PER_MILE, MPH_PER_METER_PER_SECOND } from '../shared/geo.ts';
 import type { Capabilities, ScoredCandidate } from '../shared/types.ts';
 import { settingSetter } from './setting.ts';
+import { placeText } from './spot.ts';
 import { saveSettings, type Settings } from './store.ts';
 import type { Phase, Trip, TripState } from './trip.ts';
 import { TripMode } from './TripMode.tsx';
@@ -364,7 +365,7 @@ function stats(state: TripState, settings: Settings): [string, string][] {
 function sourceLabel(state: TripState, settings: Settings): string {
   if (settings.source === 'gps') return 'GPS';
 
-  if (settings.source === 'spot') return `spot: ${state.spotLabel ?? (settings.spot || '—')}`;
+  if (settings.source === 'spot') return `spot: ${state.spotLabel ?? (settings.spot ? placeText(settings.spot) : '—')}`;
 
   const ends = state.route ? `${(state.route.distanceM / METERS_PER_MILE).toFixed(1)} mi` : 'finding the route';
   return `trip (${ends}), ×${settings.simSpeedup}`;
