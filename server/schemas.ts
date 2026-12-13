@@ -128,7 +128,7 @@ export const PlaceSchema = z
   .object({
     line: z.string(),
     road: z
-      .object({ name: z.string(), ref: z.string().optional(), major: z.boolean(), wikipedia: z.string().optional() })
+      .object({ name: z.string(), ref: z.string().optional(), isMajor: z.boolean(), wikipedia: z.string().optional() })
       .optional(),
     neighborhood: z.string().optional(),
     town: z.string().optional(),
@@ -305,7 +305,7 @@ export const StoredStorySchema = z
     id: z.string(),
     tripId: z.string(),
     createdAt: z.number(),
-    played: z.boolean(),
+    isPlayed: z.boolean(),
     number: z.number().optional(),
     startedAt: z.number().optional(),
     startedPos: LatLonSchema.optional(),
@@ -353,7 +353,7 @@ export const PersonSpendingSchema = z
 export const MeSchema = z
   .object({
     person: z.string().openapi({ example: 'someone@example.com' }),
-    admin: z.boolean().openapi({ description: "Sees everyone's trips and spending, with no daily limit." }),
+    isAdmin: z.boolean().openapi({ description: "Sees everyone's trips and spending, with no daily limit." }),
     spentTodayUsd: z.number().openapi({ description: 'What their stories and speech have cost since midnight UTC.' }),
     dailyLimitUsd: z.number().optional(),
   })

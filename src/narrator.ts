@@ -37,9 +37,9 @@ const SENTENCE_END = withExamples(/[.!?…]["'”’)\]]*\s+/g, {
 export class Narrator {
   private queue: Chunk[] = [];
   private buffer = '';
-  private ended = false;
-  private playing = false;
-  private paused = false;
+  private isEnded = false;
+  private isPlaying = false;
+  private isPaused = false;
   private current?: Chunk;
   private generation = 0;
   private finishWaiters: (() => void)[] = [];
@@ -68,8 +68,8 @@ export class Narrator {
     this.fetches = new AbortController();
     this.queue = [];
     this.buffer = '';
-    this.ended = false;
-    this.playing = false;
+    this.isEnded = false;
+    this.isPlaying = false;
     this.current = undefined;
     this.storyId = undefined;
     speechSynthesis.cancel();
@@ -98,7 +98,7 @@ export class Narrator {
 
   /** No more text is coming for this story. */
   end() {
-    this.ended = true;
+    this.isEnded = true;
     if (this.buffer.trim()) this.enqueue(this.buffer);
     this.buffer = '';
     this.maybeFinished();
@@ -122,7 +122,7 @@ export class Narrator {
   }
 
   pause() {
-    this.paused = true;
+    this.isPaused = true;
     if (this.voice.engine === 'server') {
       this.audio.pause();
     } else if (this.current) {
@@ -130,19 +130,19 @@ export class Narrator {
       this.queue.unshift(this.current);
       this.current = undefined;
       this.generation++;
-      this.playing = false;
+      this.isPlaying = false;
       speechSynthesis.cancel();
     }
   }
 
   resume() {
-    this.paused = false;
+    this.isPaused = false;
     if (this.voice.engine === 'server' && this.current) this.audio.play().catch(() => {});
     else this.playNext();
   }
 
   get isSpeaking() {
-    return this.playing;
+    return this.isPlaying;
   }
 
   /** Roughly how many words are still to be spoken: what's playing now, what's queued, and what's buffered. */
@@ -180,12 +180,12 @@ export class Narrator {
   }
 
   private async playNext() {
-    if (this.playing || this.paused) return;
+    if (this.isPlaying || this.isPaused) return;
 
     const chunk = this.queue.shift();
     if (!chunk) return this.maybeFinished();
 
-    this.playing = true;
+    this.isPlaying = true;
     this.current = chunk;
     const gen = this.generation;
     const url = chunk.audio ? await chunk.audio : undefined;
@@ -195,7 +195,7 @@ export class Narrator {
       if (gen !== this.generation) return;
 
       if (url) URL.revokeObjectURL(url);
-      this.playing = false;
+      this.isPlaying = false;
       this.current = undefined;
       this.playNext();
     };
@@ -204,7 +204,7 @@ export class Narrator {
       this.audio.src = url;
       this.audio.onended = done;
       this.audio.onerror = done;
-      if (!this.paused) this.audio.play().catch(done);
+      if (!this.isPaused) this.audio.play().catch(done);
     } else {
       const utterance = new SpeechSynthesisUtterance(chunk.text);
       utterance.rate = this.voice.rate;
@@ -221,7 +221,7 @@ export class Narrator {
   }
 
   private maybeFinished() {
-    if (this.ended && !this.playing && this.queue.length === 0) this.resolveFinished();
+    if (this.isEnded && !this.isPlaying && this.queue.length === 0) this.resolveFinished();
   }
 
   private resolveFinished() {

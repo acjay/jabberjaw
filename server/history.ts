@@ -15,7 +15,7 @@
  *   `spentToday` (their daily limit) and `spending` (what everyone has spent).
  *
  * The Worker makes its own tables, the first time it needs them, so a new database needs no setup.
- * Without the binding, `historyAvailable()` is false and the rest isn't called. Each throws when the
+ * Without the binding, `isHistoryAvailable()` is false and the rest isn't called. Each throws when the
  * database does.
  */
 import { env } from 'cloudflare:workers';
@@ -39,7 +39,7 @@ function database(): D1Database | undefined {
   return (env as { DB?: D1Database }).DB;
 }
 
-export const historyAvailable = () => !!database();
+export const isHistoryAvailable = () => !!database();
 
 /**
  * The tables. Each statement is safe to run again; a later change adds statements, never edits
@@ -118,7 +118,7 @@ const ADDED_COLUMNS = [
 ];
 
 /** Who's looking: a person, and whether they may see everyone's trips. */
-export type Viewer = { id: string; admin: boolean };
+export type Viewer = { id: string; isAdmin: boolean };
 
 let schemaReady: Promise<unknown> | undefined;
 
@@ -161,7 +161,7 @@ export async function startTrip(trip: TripStart, owner: string) {
 /** Whether the viewer may see and change this trip: false too when there's no such trip. */
 async function maySee(db: D1Database, tripId: string, viewer: Viewer): Promise<boolean> {
   const trip = await db.prepare('SELECT owner FROM trips WHERE id = ?').bind(tripId).first<{ owner: string | null }>();
-  return !!trip && (viewer.admin || trip.owner === viewer.id);
+  return !!trip && (viewer.isAdmin || trip.owner === viewer.id);
 }
 
 /**
@@ -292,7 +292,7 @@ export async function spending(): Promise<PersonSpending[]> {
 export async function recordSpeech(speech: {
   storyId: string;
   characters: number;
-  cached: boolean;
+  isCached: boolean;
   voice: string;
   model: string;
   costUsd: number;
@@ -307,10 +307,10 @@ export async function recordSpeech(speech: {
       speech.storyId,
       Date.now(),
       speech.characters,
-      speech.cached ? 1 : 0,
+      speech.isCached ? 1 : 0,
       speech.voice,
       speech.model,
-      speech.cached ? 0 : speech.costUsd,
+      speech.isCached ? 0 : speech.costUsd,
     )
     .run();
 }
@@ -360,7 +360,7 @@ export async function listTrips(viewer: Viewer, limit = 100): Promise<TripSummar
        WHERE ? OR trips.owner = ?
        GROUP BY trips.id ORDER BY trips.started_at DESC LIMIT ?`,
     )
-    .bind(viewer.admin ? 1 : 0, viewer.id, limit)
+    .bind(viewer.isAdmin ? 1 : 0, viewer.id, limit)
     .all<TripRow & SummaryTotals>();
   return results.map(readSummary);
 }
@@ -405,7 +405,7 @@ export async function getTrip(id: string, viewer: Viewer): Promise<StoredTrip | 
   return {
     ...readSummary({
       ...trip,
-      story_count: told.filter((story) => story.played).length,
+      story_count: told.filter((story) => story.isPlayed).length,
       cost_usd: told.reduce((sum, story) => sum + (story.usage?.costUsd ?? 0), 0),
       speech_cost_usd: told.reduce((sum, story) => sum + (story.speech?.costUsd ?? 0), 0),
     }),
@@ -505,7 +505,7 @@ function readStory(row: StoryRow): StoredStory {
     id: row.id,
     tripId: row.trip_id,
     createdAt: row.created_at,
-    played: !!row.played,
+    isPlayed: !!row.played,
     number: row.number ?? undefined,
     startedAt: row.started_at ?? undefined,
     startedPos: point(row.started_pos),

@@ -28,6 +28,7 @@ The shared workflow (below) refers to these.
 - **Story quality can only be judged with real calls.** Say in the pull request when a change to prompts or scoring wasn't tried against Claude and the live data sources.
 - **Test mode's trips preview the stories along a whole route** (`src/TripPlanner.tsx`, under the map in `src/TripMode.tsx`, with its timing in `src/trip-plan.ts`), for judging story content in places you can't travel to. Keep its planning in `trip-plan.ts`, out of the components.
 - **`/api/playground` is the playground, for trying the API by hand:** Swagger UI over the OpenAPI spec at `/api/openapi.json`, generated from each route's Zod schemas (`server/api.ts`, with the steps' endpoints in `server/playground.ts` and shared schemas in `server/schemas.ts`). Declare every route with `createRoute`, so it validates its inputs and shows up in the explorer. When a step gains inputs or a new step is added, add them to its playground endpoint too, so it stays testable from a browser.
+- **Name booleans for what they say,** with `is` or `are` (`isTrip`, `isPaused`), or `has`, `was`, `can` or `should` where `is` reads awkwardly (`hasArrived`, `shouldWaitForMovement`). Functions that answer yes or no too (`isFirstVisit()`). Database columns, and the capability fields the Android app reads (`voice.server`, `history`), keep their names.
 
 ## Shared workflow
 

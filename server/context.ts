@@ -18,7 +18,7 @@ const WIKI_API = 'https://en.wikipedia.org/w/api.php';
 export type Place = {
   /** e.g. "Lincoln Highway, Metuchen, Middlesex County, New Jersey" */
   line: string;
-  road?: { name: string; ref?: string; major: boolean; wikipedia?: string };
+  road?: { name: string; ref?: string; isMajor: boolean; wikipedia?: string };
   neighborhood?: string;
   town?: string;
   county?: string;
@@ -98,7 +98,7 @@ export function mergeCandidates(place: Place, articles: Candidate[]): Candidate[
     });
   };
 
-  if (place.road?.major) {
+  if (place.road?.isMajor) {
     const label =
       place.road.ref && place.road.ref !== place.road.name ? `${place.road.name} (${place.road.ref})` : place.road.name;
     add('road', label, place.road.wikipedia ? [place.road.wikipedia] : []);
@@ -205,7 +205,7 @@ export function parseNominatim(data: any): Place {
     road = {
       name: address.road,
       ref: isTheRoad ? data.namedetails?.ref : undefined,
-      major: isTheRoad && (MAJOR_ROADS.has(data.type) || !!wiki),
+      isMajor: isTheRoad && (MAJOR_ROADS.has(data.type) || !!wiki),
       wikipedia: wiki?.startsWith('en:') ? wiki.slice(3) : undefined,
     };
   }

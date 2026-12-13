@@ -19,7 +19,7 @@ export type StoryModel = {
   cacheReadPerMillion: number;
 
   /** Whether the API can retry a declined story on another model in the same call. */
-  fallbacks: boolean;
+  canFallBack: boolean;
 };
 
 export const STORY_MODELS = [
@@ -29,7 +29,7 @@ export const STORY_MODELS = [
     inputPerMillion: 4,
     outputPerMillion: 20,
     cacheReadPerMillion: 0.2,
-    fallbacks: true,
+    canFallBack: true,
   },
   {
     id: 'claude-sonnet-5-5',
@@ -37,7 +37,7 @@ export const STORY_MODELS = [
     inputPerMillion: 2,
     outputPerMillion: 10,
     cacheReadPerMillion: 0.1,
-    fallbacks: true,
+    canFallBack: true,
   },
   {
     id: 'claude-haiku-5-5',
@@ -46,7 +46,7 @@ export const STORY_MODELS = [
     outputPerMillion: 0.5,
     // Not listed with the others: assumed at a tenth of its input price, like most models.
     cacheReadPerMillion: 0.01,
-    fallbacks: false,
+    canFallBack: false,
   },
   {
     id: 'claude-fable-5-2',
@@ -54,7 +54,7 @@ export const STORY_MODELS = [
     inputPerMillion: 8,
     outputPerMillion: 40,
     cacheReadPerMillion: 0.2,
-    fallbacks: true,
+    canFallBack: true,
   },
 ] as const satisfies readonly StoryModel[];
 

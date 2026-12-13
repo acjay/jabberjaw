@@ -49,24 +49,24 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
     setSettings(next);
   };
 
-  const on = state.phase !== 'off';
+  const isOn = state.phase !== 'off';
 
   return (
     <>
       <header>
         <h1>Jabberjaw</h1>
         <span id="status" className="status" data-state={state.phase}>
-          {state.paused ? 'Paused' : (state.label ?? PHASE_LABELS[state.phase])}
+          {state.isPaused ? 'Paused' : (state.label ?? PHASE_LABELS[state.phase])}
         </span>
         {capabilities.history && <a href="/history">Past trips</a>}
       </header>
 
       <main>
-        <TripMode settings={settings} isRunning={on} position={state.fix} onChange={changeSettings} />
+        <TripMode settings={settings} isRunning={isOn} position={state.fix} onChange={changeSettings} />
 
         <NowTelling now={state.now} />
 
-        <p id="intro" className="intro" hidden={on || !!state.now}>
+        <p id="intro" className="intro" hidden={isOn || !!state.now}>
           Press start and I'll tell you stories about the places you pass, on the road or on foot.
         </p>
 
@@ -75,16 +75,16 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
         </p>
 
         <div className="controls">
-          <button id="start" className="primary" hidden={on} onClick={trip.start}>
+          <button id="start" className="primary" hidden={isOn} onClick={trip.start}>
             Start
           </button>
-          <button id="pause" hidden={!on} onClick={trip.togglePause}>
-            {state.paused ? 'Resume' : 'Pause'}
+          <button id="pause" hidden={!isOn} onClick={trip.togglePause}>
+            {state.isPaused ? 'Resume' : 'Pause'}
           </button>
-          <button id="skip" hidden={!on} onClick={trip.skip}>
+          <button id="skip" hidden={!isOn} onClick={trip.skip}>
             Skip
           </button>
-          <button id="stop" hidden={!on} onClick={trip.stop}>
+          <button id="stop" hidden={!isOn} onClick={trip.stop}>
             Stop
           </button>
         </div>
@@ -92,7 +92,7 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
           Don't wait, tell me something now
         </button>
 
-        <TripStories trail={state.trail} stories={state.stories} position={on ? state.fix : undefined} />
+        <TripStories trail={state.trail} stories={state.stories} position={isOn ? state.fix : undefined} />
 
         <SettingsPanel
           settings={settings}
@@ -216,10 +216,10 @@ function SettingsPanel({ settings, capabilities, onChange, onForget }: SettingsP
         </label>
         <label className="check">
           <input
-            name="waitForMovement"
+            name="shouldWaitForMovement"
             type="checkbox"
-            checked={settings.waitForMovement}
-            onChange={(event) => onChange({ waitForMovement: event.target.checked })}
+            checked={settings.shouldWaitForMovement}
+            onChange={(event) => onChange({ shouldWaitForMovement: event.target.checked })}
           />
           Wait until I've moved ~100 ft before the first story
         </label>
@@ -288,7 +288,7 @@ function UnderTheHood({ state, settings, onTell }: UnderTheHoodProps) {
               <CandidateRow
                 key={candidate.id}
                 candidate={candidate}
-                chosen={candidate.id === state.chosenId}
+                isChosen={candidate.id === state.chosenId}
                 onTell={onTell}
               />
             ))}
@@ -307,15 +307,15 @@ function UnderTheHood({ state, settings, onTell }: UnderTheHoodProps) {
 
 function CandidateRow({
   candidate,
-  chosen,
+  isChosen,
   onTell,
 }: {
   candidate: ScoredCandidate;
-  chosen: boolean;
+  isChosen: boolean;
   onTell: (subjectId: string) => void;
 }) {
   return (
-    <tr data-id={candidate.id} className={chosen ? 'chosen' : undefined}>
+    <tr data-id={candidate.id} className={isChosen ? 'chosen' : undefined}>
       <td>
         {candidate.url ? (
           <a href={candidate.url} target="_blank">
@@ -342,7 +342,7 @@ function CandidateRow({
 function stats(state: TripState, settings: Settings): [string, string][] {
   const { fix, startFix } = state;
   const rows: [string, string][] = [
-    ['Phase', state.phase + (state.paused ? ' (paused)' : '')],
+    ['Phase', state.phase + (state.isPaused ? ' (paused)' : '')],
     ['Mode', state.mode + (settings.mode === 'auto' ? ' (auto)' : '')],
     ['Source', sourceLabel(state, settings)],
   ];

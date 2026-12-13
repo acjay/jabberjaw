@@ -65,7 +65,7 @@ export function scoreCandidates(
   const moving = req.heading != null && (req.speed ?? 0) > (mode === 'walking' ? 0.5 : 3);
 
   // Whether either of the last two stories was about a person (`told` is newest first).
-  const justToldPerson = req.told.slice(0, 2).some((told) => told.subjectId.startsWith('person:'));
+  const wasPersonJustTold = req.told.slice(0, 2).some((told) => told.subjectId.startsWith('person:'));
 
   return candidates
     .map((candidate) => {
@@ -102,7 +102,7 @@ export function scoreCandidates(
         score = weight * significance;
         parts.push(`person ${weight} × size ${significance.toFixed(2)}`);
 
-        if (justToldPerson) {
+        if (wasPersonJustTold) {
           score *= TUNING.personAfterPerson;
           parts.push(`after a person ×${TUNING.personAfterPerson}`);
         }

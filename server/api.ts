@@ -13,7 +13,7 @@ import { tripsAsMarkdown } from './export.ts';
 import {
   getTrip,
   getTrips,
-  historyAvailable,
+  isHistoryAvailable,
   listTrips,
   recordSpeech,
   saveFeedback,
@@ -51,7 +51,7 @@ import { scoreCandidates, TUNING } from './select.ts';
 import { defaultStoryConfig, tellStory } from './story.ts';
 import { EFFORTS, STORY_MODELS } from '../shared/models.ts';
 import { speak } from './speech-cache.ts';
-import { speechCostUsd, TTS_VOICES, ttsAvailable } from './tts.ts';
+import { speechCostUsd, TTS_VOICES, isTtsAvailable } from './tts.ts';
 
 const TAG = 'The app';
 
@@ -127,7 +127,7 @@ api.openapi(
       defaultEffort: effort,
     };
     return context.json(
-      { story, voice: { server: ttsAvailable(), serverVoices: TTS_VOICES }, history: historyAvailable() },
+      { story, voice: { server: isTtsAvailable(), serverVoices: TTS_VOICES }, history: isHistoryAvailable() },
       200,
     );
   },
@@ -216,7 +216,7 @@ api.openapi(
     },
   }),
   async (context) => {
-    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+    if (!isHistoryAvailable()) return context.json(NO_HISTORY, 503);
 
     await startTrip(context.req.valid('json'), context.get('person').id);
     return context.json({ ok: true as const }, 201);
@@ -242,7 +242,7 @@ api.openapi(
     },
   }),
   async (context) => {
-    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+    if (!isHistoryAvailable()) return context.json(NO_HISTORY, 503);
 
     const kept = await updateTrip(context.req.valid('param').id, context.req.valid('json'), context.get('person'));
     if (!kept) return context.json({ error: 'No such trip.', help: HELP }, 404);
@@ -263,7 +263,7 @@ api.openapi(
     },
   }),
   async (context) => {
-    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+    if (!isHistoryAvailable()) return context.json(NO_HISTORY, 503);
 
     return context.json(await listTrips(context.get('person')), 200);
   },
@@ -286,7 +286,7 @@ api.openapi(
     },
   }),
   async (context) => {
-    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+    if (!isHistoryAvailable()) return context.json(NO_HISTORY, 503);
 
     const trip = await getTrip(context.req.valid('param').id, context.get('person'));
     if (!trip) return context.json({ error: 'No such trip.', help: HELP }, 404);
@@ -315,7 +315,7 @@ for (const kind of ['story', 'trip'] as const) {
       },
     }),
     async (context) => {
-      if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+      if (!isHistoryAvailable()) return context.json(NO_HISTORY, 503);
 
       const { id } = context.req.valid('param');
       const saved = await saveFeedback(kind, id, context.req.valid('json'), context.get('person'));
@@ -335,11 +335,11 @@ const ExportFormat = z.object({
 
 /** An export, as a file to download. */
 function download(trips: StoredTrip[], format: 'json' | 'markdown', name: string): Response {
-  const markdown = format === 'markdown';
-  return new Response(markdown ? tripsAsMarkdown(trips) : JSON.stringify(trips, null, 2), {
+  const isMarkdown = format === 'markdown';
+  return new Response(isMarkdown ? tripsAsMarkdown(trips) : JSON.stringify(trips, null, 2), {
     headers: {
-      'Content-Type': markdown ? 'text/markdown; charset=utf-8' : 'application/json',
-      'Content-Disposition': `attachment; filename="${name}.${markdown ? 'md' : 'json'}"`,
+      'Content-Type': isMarkdown ? 'text/markdown; charset=utf-8' : 'application/json',
+      'Content-Disposition': `attachment; filename="${name}.${isMarkdown ? 'md' : 'json'}"`,
     },
   });
 }
@@ -359,7 +359,7 @@ api.openapi(
     },
   }),
   async (context) => {
-    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+    if (!isHistoryAvailable()) return context.json(NO_HISTORY, 503);
 
     const { id } = context.req.valid('param');
     const trip = await getTrip(id, context.get('person'));
@@ -383,7 +383,7 @@ api.openapi(
     },
   }),
   async (context) => {
-    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+    if (!isHistoryAvailable()) return context.json(NO_HISTORY, 503);
 
     const day = new Date().toISOString().slice(0, 10);
     return download(await getTrips(context.get('person')), context.req.valid('query').format, `jabberjaw-trips-${day}`);
@@ -505,7 +505,7 @@ api.openapi(
     },
   }),
   async (context) => {
-    if (!ttsAvailable()) return context.json({ error: "Server speech isn't set up.", help: HELP }, 404);
+    if (!isTtsAvailable()) return context.json({ error: "Server speech isn't set up.", help: HELP }, 404);
 
     const { text, voice, storyId } = context.req.valid('json');
     const person = context.get('person');
@@ -517,14 +517,14 @@ api.openapi(
     if (!speech && refusal) return context.json({ error: refusal, help: HELP }, 429);
     if (!speech) return context.json({ error: 'Speech failed.', help: HELP }, 502);
 
-    if (!speech.cached) charge(later, person, 'speech', speechCostUsd(text));
-    if (storyId && historyAvailable()) {
+    if (!speech.isCached) charge(later, person, 'speech', speechCostUsd(text));
+    if (storyId && isHistoryAvailable()) {
       const record = { storyId, characters: text.length, costUsd: speechCostUsd(text), ...speech };
       later(recordSpeech(record).catch((error) => console.error('[history] speech', error)));
     }
 
     return new Response(speech.audio, {
-      headers: { 'Content-Type': 'audio/mpeg', 'X-Speech-Cache': speech.cached ? 'hit' : 'miss' },
+      headers: { 'Content-Type': 'audio/mpeg', 'X-Speech-Cache': speech.isCached ? 'hit' : 'miss' },
     });
   },
 );
@@ -539,9 +539,9 @@ api.openapi(
   }),
   async (context) => {
     const person = context.get('person');
-    const limit = person.admin ? undefined : dailyLimitUsd();
-    const spentTodayUsd = historyAvailable() ? await spentToday(person.id) : 0;
-    return context.json({ person: person.id, admin: person.admin, spentTodayUsd, dailyLimitUsd: limit }, 200);
+    const limit = person.isAdmin ? undefined : dailyLimitUsd();
+    const spentTodayUsd = isHistoryAvailable() ? await spentToday(person.id) : 0;
+    return context.json({ person: person.id, isAdmin: person.isAdmin, spentTodayUsd, dailyLimitUsd: limit }, 200);
   },
 );
 
@@ -559,8 +559,8 @@ api.openapi(
     },
   }),
   async (context) => {
-    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
-    if (!context.get('person').admin) return context.json({ error: 'Only admins see this.', help: HELP }, 403);
+    if (!isHistoryAvailable()) return context.json(NO_HISTORY, 503);
+    if (!context.get('person').isAdmin) return context.json({ error: 'Only admins see this.', help: HELP }, 403);
 
     return context.json(await spending(), 200);
   },

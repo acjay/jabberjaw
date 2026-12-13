@@ -25,7 +25,7 @@ export type Settings = {
   gap: number;
 
   /** Don't start talking until the traveler has moved ~100 ft, so it doesn't narrate your driveway. */
-  waitForMovement: boolean;
+  shouldWaitForMovement: boolean;
   styleNotes: string;
 
   /** Where the trip's location comes from: "gps" (Live), or "spot" or "trip" (Test). */
@@ -63,7 +63,7 @@ const DEFAULTS: Settings = {
   serverVoice: 'ash',
   rate: 1,
   gap: 4,
-  waitForMovement: true,
+  shouldWaitForMovement: true,
   styleNotes: '',
   source: 'gps',
   testSource: 'spot',
@@ -106,7 +106,10 @@ const SavedSettings = z.object({
   serverVoice: z.string().catch(DEFAULTS.serverVoice),
   rate: z.number().positive().catch(DEFAULTS.rate),
   gap: z.number().nonnegative().catch(DEFAULTS.gap),
-  waitForMovement: z.boolean().catch(DEFAULTS.waitForMovement),
+  shouldWaitForMovement: z.boolean().catch(DEFAULTS.shouldWaitForMovement),
+
+  /** Saved as `waitForMovement` before booleans were named for what they say. */
+  waitForMovement: z.boolean().optional().catch(undefined),
   styleNotes: z.string().catch(DEFAULTS.styleNotes),
   simSpeedup: z.number().positive().catch(DEFAULTS.simSpeedup),
   spot: SavedPlace.catch(DEFAULTS.spot),
@@ -124,7 +127,12 @@ const KEY = { settings: 'jj.settings', history: 'jj.history', welcomed: 'jj.welc
 export function loadSettings(): Settings {
   try {
     const saved: Partial<Record<keyof Settings, unknown>> = JSON.parse(localStorage.getItem(KEY.settings) ?? '{}');
-    return migrate({ ...DEFAULTS, ...SavedSettings.parse(saved ?? {}) }, saved ?? {});
+    const { waitForMovement, ...read } = SavedSettings.parse(saved ?? {});
+    const shouldWaitForMovement = (saved ?? {}).shouldWaitForMovement === undefined ? waitForMovement : undefined;
+    return migrate(
+      { ...DEFAULTS, ...read, ...(shouldWaitForMovement === undefined ? {} : { shouldWaitForMovement }) },
+      saved ?? {},
+    );
   } catch {
     return { ...DEFAULTS };
   }
@@ -174,7 +182,7 @@ export function clearHistory() {
 }
 
 /** True only the first time it's asked on this device: for showing the welcome once. */
-export function firstVisit(): boolean {
+export function isFirstVisit(): boolean {
   const first = !localStorage.getItem(KEY.welcomed);
   localStorage.setItem(KEY.welcomed, '1');
   return first;

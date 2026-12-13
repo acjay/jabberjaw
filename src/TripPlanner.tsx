@@ -544,7 +544,7 @@ function StoryEntry({
           {clock(story.start.t)}–{clock(story.end.t)}
         </span>
         , mile {(story.start.d / METERS_PER_MILE).toFixed(1)}–{(story.end.d / METERS_PER_MILE).toFixed(1)}, {moving}
-        {story.pastArrival && ', still going on arrival'}
+        {story.isPastArrival && ', still going on arrival'}
       </div>
       <div className="trip-subject">
         {[

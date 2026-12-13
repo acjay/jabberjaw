@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers';
 import { type Effort, storyModel } from '../shared/models.ts';
 import type { Candidate, StoryEvent, StoryRequest, StoryUsage } from '../shared/types.ts';
 import type { Place } from './context.ts';
-import { historyAvailable, saveStory } from './history.ts';
+import { isHistoryAvailable, saveStory } from './history.ts';
 import { describeKey } from './keys.ts';
 import { buildStoryPrompt, SYSTEM_PROMPT } from './prompts.ts';
 import { logStory, readUsage } from './usage.ts';
@@ -39,7 +39,7 @@ export async function* tellStory(
 
   if (usage) logStory(req, subject, { title, words: text.split(/\s+/).filter(Boolean).length }, usage);
 
-  if (req.tripId && req.storyId && historyAvailable()) {
+  if (req.tripId && req.storyId && isHistoryAvailable()) {
     try {
       await saveStory({
         request: req,
@@ -85,7 +85,7 @@ async function* streamStory(
       output_config: { effort },
       // If a safety classifier declines, the API retries on a fallback model in the same call,
       // where the model offers that.
-      ...(storyModel(model)?.fallbacks === false
+      ...(storyModel(model)?.canFallBack === false
         ? {}
         : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
       system: SYSTEM_PROMPT,
@@ -95,7 +95,7 @@ async function* streamStory(
   );
 
   let head = ''; // text before we've found the end of the TITLE line
-  let titleDone = false;
+  let isTitleDone = false;
 
   // A 401 says only that the key was turned down: add what the Worker's key looks like.
   try {
@@ -104,7 +104,7 @@ async function* streamStory(
 
       firstTextAt ??= Date.now();
 
-      if (titleDone) {
+      if (isTitleDone) {
         yield { type: 'text', delta: event.delta.text };
         continue;
       }
@@ -113,11 +113,11 @@ async function* streamStory(
       const trimmed = head.trimStart();
       if (!'title:'.startsWith(trimmed.slice(0, 6).toLowerCase())) {
         // The model skipped the title line; use the subject name and pass the text through.
-        titleDone = true;
+        isTitleDone = true;
         yield { type: 'title', title: subject.name };
         yield { type: 'text', delta: trimmed };
       } else if (trimmed.includes('\n')) {
-        titleDone = true;
+        isTitleDone = true;
         const nl = trimmed.indexOf('\n');
         const title = trimmed.slice(6, nl).trim() || subject.name;
         yield { type: 'title', title };
@@ -147,7 +147,7 @@ async function* streamStory(
     return;
   }
 
-  if (!titleDone && head.trim()) {
+  if (!isTitleDone && head.trim()) {
     yield { type: 'title', title: subject.name };
     yield { type: 'text', delta: head.trim() };
   }
