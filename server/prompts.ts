@@ -1,7 +1,7 @@
 /**
  * Everything the narrator is told. Tweak freely: this file is the voice of the product.
  */
-import { angleDiff, compassWord } from '../shared/geo.ts';
+import { angleDiff, compassWord, FEET_PER_METER, METERS_PER_MILE, MPH_PER_METER_PER_SECOND } from '../shared/geo.ts';
 import type { Candidate, StoryLength, StoryRequest } from '../shared/types.ts';
 import { STORY_WORDS } from '../shared/story.ts';
 import type { Place } from './context.ts';
@@ -46,9 +46,9 @@ function relativeDirection(candidate: Candidate, heading?: number): string | und
 
 function distancePhrase(meters: number, walking: boolean): string {
   if (walking || meters < 800)
-    return `${Math.round(meters / 10) * 10} meters (${Math.round((meters * 3.281) / 50) * 50} feet)`;
+    return `${Math.round(meters / 10) * 10} meters (${Math.round((meters * FEET_PER_METER) / 50) * 50} feet)`;
 
-  const miles = meters / 1609;
+  const miles = meters / METERS_PER_MILE;
   return `${miles < 2 ? miles.toFixed(1) : Math.round(miles)} miles`;
 }
 
@@ -65,7 +65,7 @@ export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candi
   lines.push(place.line || 'Unknown');
   const how = walking ? 'on foot' : 'driving';
   if (req.heading != null && (req.speed ?? 0) > 1) {
-    const mph = Math.round((req.speed ?? 0) * 2.237);
+    const mph = Math.round((req.speed ?? 0) * MPH_PER_METER_PER_SECOND);
     lines.push(`They're ${how}, heading ${compassWord(req.heading)}${walking ? '' : ` at about ${mph} mph`}.`);
   } else {
     lines.push(`They're ${how}${walking ? '' : ' (currently stopped or slow)'}.`);
