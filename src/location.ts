@@ -105,12 +105,12 @@ export class RouteSource implements LocationSource {
     const tick = () => {
       const seconds = ((Date.now() - this.startedAt) / 1000) * this.speedup;
       const moment = momentAt(this.route, seconds);
-      const arrived = seconds >= this.route.durationS;
+      const hasArrived = seconds >= this.route.durationS;
       onFix({
         lat: moment.lat,
         lon: moment.lon,
         heading: moment.heading,
-        speed: arrived ? 0 : moment.speedMps,
+        speed: hasArrived ? 0 : moment.speedMps,
         accuracy: 5,
         time: Date.now(),
       });
