@@ -13,7 +13,14 @@
 import { divIcon, latLngBounds } from 'leaflet';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { CircleMarker, Marker, Polyline, useMap } from 'react-leaflet';
-import { bearingDeg, compassWord, distanceM, type LatLon } from '../shared/geo.ts';
+import {
+  bearingDeg,
+  compassWord,
+  distanceM,
+  type LatLon,
+  METERS_PER_MILE,
+  MPH_PER_METER_PER_SECOND,
+} from '../shared/geo.ts';
 import { describeConfig, type Effort, EFFORTS, STORY_MODELS } from '../shared/models.ts';
 import type { Capabilities, Route, RouteStep } from '../shared/types.ts';
 import type { Settings } from './store.ts';
@@ -510,7 +517,7 @@ function StoryEntry({
   const moving = [
     asked.road && `on ${asked.road}`,
     asked.heading !== undefined && `heading ${compassWord(asked.heading)}`,
-    `at ${Math.round(asked.speedMps * 2.237)} mph`,
+    `at ${Math.round(asked.speedMps * MPH_PER_METER_PER_SECOND)} mph`,
   ]
     .filter(Boolean)
     .join(', ');
@@ -533,7 +540,7 @@ function StoryEntry({
         <span className="trip-time">
           {clock(story.start.t)}–{clock(story.end.t)}
         </span>
-        , mile {(story.start.d / 1609.34).toFixed(1)}–{(story.end.d / 1609.34).toFixed(1)}, {moving}
+        , mile {(story.start.d / METERS_PER_MILE).toFixed(1)}–{(story.end.d / METERS_PER_MILE).toFixed(1)}, {moving}
         {story.pastArrival && ', still going on arrival'}
       </div>
       <div className="trip-subject">
@@ -637,6 +644,6 @@ function clock(seconds: number): string {
 }
 
 function miles(meters: number): string {
-  const value = meters / 1609.34;
+  const value = meters / METERS_PER_MILE;
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} mi`;
 }
