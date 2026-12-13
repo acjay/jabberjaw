@@ -275,7 +275,7 @@ export class Trip {
     }
 
     this.update({ spotLabel: spot.label });
-    const heading = this.settings.spotHeading === '' ? undefined : Number(this.settings.spotHeading);
+    const heading = this.settings.spotHeading ?? undefined;
     return new SpotSource(spot, this.settings.spotMode, heading, this.settings.spotSpeed);
   }
 

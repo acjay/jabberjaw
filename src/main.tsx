@@ -6,6 +6,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { presetSettings, ROUTES } from './routes.ts';
+import { placeFromText } from './spot.ts';
 import { loadSettings, type Settings } from './store.ts';
 import { Trip } from './trip.ts';
 
@@ -23,8 +24,8 @@ function startingSettings(): Settings {
 
   // ?from=<place>&to=<place> takes a trip between them, by &mode=driving or walking. A trip
   // preview's address has these, and the preview's own choices, which TripPlanner reads.
-  const from = query.get('from');
-  const to = query.get('to');
+  const from = placeFromText(query.get('from') ?? '');
+  const to = placeFromText(query.get('to') ?? '');
   const tripMode = query.get('mode');
   if (from && to) {
     Object.assign(settings, { source: 'trip', testSource: 'trip', tripFrom: from, tripTo: to });
@@ -32,7 +33,7 @@ function startingSettings(): Settings {
   }
 
   // ?at=<place or coordinates> tries the app at a spot, and &mode=walking or driving sets the trip.
-  const at = query.get('at');
+  const at = placeFromText(query.get('at') ?? '');
   if (at) Object.assign(settings, { source: 'spot', testSource: 'spot', spot: at });
   const mode = query.get('mode');
   if (mode === 'walking' || mode === 'driving') Object.assign(settings, { mode, spotMode: mode });

@@ -9,6 +9,7 @@ import { settingSetter } from './setting.ts';
 import { saveSettings, type Settings } from './store.ts';
 import type { Phase, Trip, TripState } from './trip.ts';
 import { TripMode } from './TripMode.tsx';
+import { placeText } from './spot.ts';
 
 const PHASE_LABELS: Record<Phase, string> = {
   off: 'Off',
@@ -361,7 +362,7 @@ function stats(state: TripState, settings: Settings): [string, string][] {
 function sourceLabel(state: TripState, settings: Settings): string {
   if (settings.source === 'gps') return 'GPS';
 
-  if (settings.source === 'spot') return `spot: ${state.spotLabel ?? (settings.spot || '—')}`;
+  if (settings.source === 'spot') return `spot: ${state.spotLabel ?? (settings.spot ? placeText(settings.spot) : '—')}`;
 
   const ends = state.route ? `${(state.route.distanceM / METERS_PER_MILE).toFixed(1)} mi` : 'finding the route';
   return `trip (${ends}), ×${settings.simSpeedup}`;
