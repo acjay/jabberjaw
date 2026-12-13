@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import { type Effort, storyModel } from '../shared/models.ts';
 import type { Candidate, StoryEvent, StoryRequest, StoryUsage } from '../shared/types.ts';
 import type { Place } from './context.ts';
+import { historyAvailable, saveStory } from './history.ts';
 import { describeKey } from './keys.ts';
 import { buildStoryPrompt, SYSTEM_PROMPT } from './prompts.ts';
 import { logStory, readUsage } from './usage.ts';
@@ -24,7 +25,8 @@ export async function* tellStory(
   subject: Candidate,
   signal: AbortSignal,
 ): AsyncGenerator<StoryEvent> {
-  // Passes the story through, and logs a record of it once it's told, for analysis.
+  // Passes the story through, and logs a record of it once it's told, for analysis. A story for a
+  // trip is kept, too (history.ts).
   let title = '';
   let text = '';
   let usage: StoryUsage | undefined;
@@ -36,6 +38,23 @@ export async function* tellStory(
   }
 
   if (usage) logStory(req, subject, { title, words: text.split(/\s+/).filter(Boolean).length }, usage);
+
+  if (req.tripId && req.storyId && historyAvailable()) {
+    try {
+      await saveStory({
+        request: req,
+        subject,
+        title,
+        text,
+        placeLine: place.line,
+        prompt: buildStoryPrompt(req, place, subject),
+        usage,
+      });
+    } catch (error) {
+      // The story was told all the same; only the record is missing.
+      console.error('[history] saving a story', error);
+    }
+  }
 }
 
 /** Asks Claude for the story, and streams it in as events. */
