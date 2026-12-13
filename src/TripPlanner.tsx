@@ -124,7 +124,7 @@ export function TripPlanner({ settings, route, stories, setStories, selected, on
   const [inputs, setInputs] = useState(inputsFromAddress);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
-  const [planning, setPlanning] = useState(false);
+  const [isPlanning, setIsPlanning] = useState(false);
   const abort = useRef<AbortController>(undefined);
   const [defaultConfig, setDefaultConfig] = useState(USUAL_CONFIG);
   const configs = parseVersions(inputs.versions, defaultConfig);
@@ -137,7 +137,7 @@ export function TripPlanner({ settings, route, stories, setStories, selected, on
     setError('');
     return () => {
       abort.current?.abort();
-      setPlanning(false);
+      setIsPlanning(false);
     };
   }, [route]);
 
@@ -195,7 +195,7 @@ export function TripPlanner({ settings, route, stories, setStories, selected, on
     setStories(() => []);
     onSelect(undefined);
     setError('');
-    setPlanning(true);
+    setIsPlanning(true);
 
     try {
       const tellAt = inputs.tell === 'stories' ? fullStories(tellerOptions, configs) : subjectsOnly(tellerOptions);
@@ -213,13 +213,13 @@ export function TripPlanner({ settings, route, stories, setStories, selected, on
 
       setStatus('');
     } finally {
-      if (abort.current === controller) setPlanning(false);
+      if (abort.current === controller) setIsPlanning(false);
     }
   }
 
   function stop() {
     abort.current?.abort();
-    setPlanning(false);
+    setIsPlanning(false);
     setStatus('Stopped.');
   }
 
@@ -296,10 +296,10 @@ export function TripPlanner({ settings, route, stories, setStories, selected, on
           </p>
         </fieldset>
         <div className="controls wide">
-          <button className="primary" disabled={planning || !route}>
+          <button className="primary" disabled={isPlanning || !route}>
             Preview the trip
           </button>
-          {planning && (
+          {isPlanning && (
             <button type="button" onClick={stop}>
               Stop
             </button>
@@ -403,24 +403,24 @@ export function StoryLayers({ route, stories, selected, onSelect }: ViewProps) {
       {stories
         .filter((story) => story.subject && !story.error)
         .map((story) => {
-          const chosen = story.number === selected;
+          const isChosen = story.number === selected;
           const where = story.subject?.location;
           return (
             <span key={story.number}>
               <Polyline
                 positions={toLeaflet(lineBetween(route, story.start.t, story.end.t))}
-                pathOptions={{ color: chosen ? '#ffffff' : '#f2b84b', weight: chosen ? 8 : 6 }}
+                pathOptions={{ color: isChosen ? '#ffffff' : '#f2b84b', weight: isChosen ? 8 : 6 }}
                 eventHandlers={{ click: () => onSelect(story.number) }}
               />
               {where && (
                 <>
                   <Polyline
                     positions={toLeaflet([story.asked, where])}
-                    pathOptions={{ color: '#f2b84b', weight: 1.5, dashArray: '4 6', opacity: chosen ? 1 : 0.6 }}
+                    pathOptions={{ color: '#f2b84b', weight: 1.5, dashArray: '4 6', opacity: isChosen ? 1 : 0.6 }}
                   />
                   <CircleMarker
                     center={[where.lat, where.lon]}
-                    radius={chosen ? 7 : 5}
+                    radius={isChosen ? 7 : 5}
                     pathOptions={{ color: '#14161a', fillColor: '#f2b84b', fillOpacity: 1, weight: 2 }}
                     eventHandlers={{ click: () => onSelect(story.number) }}
                   />
@@ -430,7 +430,7 @@ export function StoryLayers({ route, stories, selected, onSelect }: ViewProps) {
                 position={[story.start.lat, story.start.lon]}
                 icon={divIcon({
                   className: '',
-                  html: `<span class="story-pin${chosen ? ' chosen' : ''}">${story.number}</span>`,
+                  html: `<span class="story-pin${isChosen ? ' chosen' : ''}">${story.number}</span>`,
                   iconSize: [24, 24],
                 })}
                 eventHandlers={{ click: () => onSelect(story.number) }}
@@ -490,7 +490,7 @@ function Timeline({ route, stories, selected, onSelect, onAddVersion }: ViewProp
           <StoryEntry
             key={entry.story.number}
             story={entry.story}
-            chosen={entry.story.number === selected}
+            isChosen={entry.story.number === selected}
             onSelect={onSelect}
             onAddVersion={onAddVersion}
           />
@@ -502,19 +502,19 @@ function Timeline({ route, stories, selected, onSelect, onAddVersion }: ViewProp
 
 function StoryEntry({
   story,
-  chosen,
+  isChosen,
   onSelect,
   onAddVersion,
 }: {
   story: PlannedStory;
-  chosen: boolean;
+  isChosen: boolean;
   onSelect: (number: number) => void;
   onAddVersion?: (number: number, config: StoryConfig) => Promise<void>;
 }) {
   const { subject, asked } = story;
   const versions = story.versions ?? [];
   const [shown, setShown] = useState(0);
-  const [adding, setAdding] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
   const [newConfig, setNewConfig] = useState<StoryConfig>(versions[0]?.config ?? USUAL_CONFIG);
   const version = versions[shown];
   const moving = [
@@ -535,7 +535,7 @@ function StoryEntry({
 
   const away = subject.location ? distanceM(asked, subject.location) : undefined;
   return (
-    <li id={`story-${story.number}`} className={`trip-story${chosen ? ' chosen' : ''}`}>
+    <li id={`story-${story.number}`} className={`trip-story${isChosen ? ' chosen' : ''}`}>
       <button type="button" className="link" onClick={() => onSelect(story.number)}>
         <span className="story-pin">{story.number}</span> {subject.name}
       </button>
@@ -577,7 +577,7 @@ function StoryEntry({
         </div>
       )}
       {version ? (
-        <VersionView version={version} timedBy={shown === 0} />
+        <VersionView version={version} isTimingVersion={shown === 0} />
       ) : (
         <>
           {story.title && <h3>{story.title}</h3>}
@@ -594,15 +594,15 @@ function StoryEntry({
           <button
             type="button"
             className="small"
-            disabled={adding}
+            disabled={isAdding}
             onClick={async () => {
-              setAdding(true);
+              setIsAdding(true);
               await onAddVersion(story.number, newConfig);
-              setAdding(false);
+              setIsAdding(false);
               setShown(versions.length);
             }}
           >
-            {adding ? 'Telling…' : 'Tell it this way too'}
+            {isAdding ? 'Telling…' : 'Tell it this way too'}
           </button>
         </div>
       )}
@@ -611,7 +611,7 @@ function StoryEntry({
 }
 
 /** One version of a story: its title and text, and what telling it took. */
-function VersionView({ version, timedBy }: { version: StoryVersion; timedBy: boolean }) {
+function VersionView({ version, isTimingVersion }: { version: StoryVersion; isTimingVersion: boolean }) {
   const { usage } = version;
   const words = version.text ? version.text.split(/\s+/).filter(Boolean).length : 0;
   return (
@@ -622,7 +622,7 @@ function VersionView({ version, timedBy }: { version: StoryVersion; timedBy: boo
       <p className="trip-why">
         {[
           `${words} words`,
-          timedBy && 'the trip is timed by this version',
+          isTimingVersion && 'the trip is timed by this version',
           usage && `${usage.inputTokens} tokens in, ${usage.outputTokens} out (thinking included)`,
           usage?.costUsd !== undefined && `about ${dollars(usage.costUsd)}`,
           usage && usage.servedBy !== usage.model && `answered by ${usage.servedBy} after ${usage.model} declined`,
