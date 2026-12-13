@@ -136,6 +136,11 @@ it ends, plus the pause between stories.
 - **Subjects only** is free and quick: it asks the scores step which subject would be picked, and
   times each story by its length's target words.
 - **Full stories** asks Claude once a story, as the app would, and times each by its real words.
+  Each story can be told in up to four versions, each with its own model and effort, to compare
+  them: the first picks the subject and times the trip, and the others tell the same subject from
+  the same place. Each story shows its versions as tabs, with what each took and cost, and can be
+  told another way afterwards. The summary totals the cost of each version, and **Download this
+  preview as JSON** saves everything, usage included, for analysis.
 
 The timing is rough on purpose: the router's speeds without traffic, a few seconds for each story to
 start, and an even speaking pace. The inputs go in the page's address, so a preview can be shared

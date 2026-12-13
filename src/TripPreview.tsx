@@ -4,18 +4,34 @@
  * (trip-plan.ts) travels it on paper, asking at each moment what the app would tell there.
  *
  * It can ask for subjects only, which is free and quick, or for the full stories, which asks
- * Claude once a story. The inputs go into the page's address, so a preview can be shared or
- * bookmarked, and run again later.
+ * Claude once a story. Full stories can be told in several versions, each by its own model and
+ * effort, to compare them: each story shows its versions as tabs, with what each cost, and more can
+ * be added to a story afterwards. The inputs go into the page's address, so a preview can be shared
+ * or bookmarked, and run again later.
  */
 import 'leaflet/dist/leaflet.css';
 import { divIcon, latLngBounds } from 'leaflet';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet';
 import { bearingDeg, compassWord, distanceM, type LatLon } from '../shared/geo.ts';
-import type { Route, RouteStep, StoryLength, TravelMode } from '../shared/types.ts';
+import { describeConfig, type Effort, EFFORTS, STORY_MODELS } from '../shared/models.ts';
+import type { Capabilities, Route, RouteStep, StoryLength, TravelMode } from '../shared/types.ts';
 import { findSpot } from './spot.ts';
-import { DEFAULT_PLAN, lineBetween, type PlannedStory, planTrip } from './trip-plan.ts';
-import { fullStories, subjectsOnly } from './trip-tellers.ts';
+import { DEFAULT_PLAN, lineBetween, type PlannedStory as Planned, planTrip } from './trip-plan.ts';
+import {
+  costByConfig,
+  fullStories,
+  type StoryConfig,
+  type StoryVersion,
+  subjectsOnly,
+  tellVersion,
+  type VersionedTelling,
+} from './trip-tellers.ts';
+
+type PlannedStory = Planned & VersionedTelling;
+
+/** The most versions of each story to ask for at once. */
+const MAX_VERSIONS = 4;
 
 type Inputs = {
   from: string;
@@ -29,6 +45,9 @@ type Inputs = {
   wordsPerMinute: number;
   gapS: number;
   styleNotes: string;
+
+  /** The models and efforts to tell full stories with, e.g. "claude-opus-5-5:low,claude-sonnet-5-5:low". */
+  versions: string;
 };
 
 const DEFAULT_INPUTS: Inputs = {
@@ -41,6 +60,7 @@ const DEFAULT_INPUTS: Inputs = {
   wordsPerMinute: DEFAULT_PLAN.wordsPerMinute,
   gapS: DEFAULT_PLAN.gapS,
   styleNotes: '',
+  versions: '',
 };
 
 /** The inputs in the page's address, under these names; any left out take their defaults. */
@@ -54,7 +74,23 @@ const PARAMETERS: Record<keyof Inputs, string> = {
   wordsPerMinute: 'wpm',
   gapS: 'gap',
   styleNotes: 'notes',
+  versions: 'versions',
 };
+
+/** The versions in the address, or the deployment's own model and effort when there are none. */
+function parseVersions(text: string, fallback: StoryConfig): StoryConfig[] {
+  const configs = text
+    .split(',')
+    .map((entry) => entry.split(':'))
+    .filter(([model, effort]) => STORY_MODELS.some((known) => known.id === model) && EFFORTS.includes(effort as Effort))
+    .map(([model, effort]) => ({ model, effort: effort as Effort }));
+  return configs.length ? configs.slice(0, MAX_VERSIONS) : [fallback];
+}
+
+const formatVersions = (configs: StoryConfig[]) => configs.map(({ model, effort }) => `${model}:${effort}`).join(',');
+
+/** Until /api/capabilities answers: the deployment's usual settings. */
+const USUAL_CONFIG: StoryConfig = { model: 'claude-opus-5-5', effort: 'low' };
 
 function inputsFromAddress(): Inputs {
   const query = new URLSearchParams(location.search);
@@ -88,11 +124,54 @@ export function TripPreview() {
   const [planning, setPlanning] = useState(false);
   const [selected, setSelected] = useState<number>();
   const abort = useRef<AbortController>(undefined);
+  const [defaultConfig, setDefaultConfig] = useState(USUAL_CONFIG);
+  const configs = parseVersions(inputs.versions, defaultConfig);
 
   const set = <Key extends keyof Inputs>(key: Key, value: Inputs[Key]) => setInputs({ ...inputs, [key]: value });
 
   // Stop asking for stories when the page goes away.
   useEffect(() => () => abort.current?.abort(), []);
+
+  // The deployment's own model and effort, for the first version when the address names none.
+  useEffect(() => {
+    fetch('/api/capabilities')
+      .then((response) => response.json())
+      .then(
+        ({ story }: Capabilities) =>
+          story && setDefaultConfig({ model: story.defaultModel, effort: story.defaultEffort }),
+      )
+      .catch(() => {});
+  }, []);
+
+  const tellerOptions = { mode: inputs.mode, length: inputs.length, styleNotes: inputs.styleNotes };
+
+  /** Tells one more version of a planned story, and adds it to the story's tabs. */
+  async function addVersion(number: number, config: StoryConfig) {
+    const story = stories.find((planned) => planned.number === number);
+    if (!story) return;
+
+    let version: StoryVersion;
+    try {
+      version = await tellVersion(tellerOptions, config, story, new AbortController().signal);
+    } catch (failure) {
+      version = { config, error: failure instanceof Error ? failure.message : String(failure) };
+    }
+
+    setStories((current) =>
+      current.map((planned) =>
+        planned.number === number ? { ...planned, versions: [...(planned.versions ?? []), version] } : planned,
+      ),
+    );
+  }
+
+  function download() {
+    const preview = { inputs, distanceM: route?.distanceM, durationS: route?.durationS, stories };
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(preview, null, 2)], { type: 'application/json' }));
+    link.download = 'trip-preview.json';
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
 
   async function plan(event: FormEvent) {
     event.preventDefault();
@@ -123,14 +202,12 @@ export function TripPreview() {
 
       setRoute(found);
 
-      const tellerOptions = { mode: inputs.mode, length: inputs.length, styleNotes: inputs.styleNotes };
-      const tellAt = inputs.tell === 'stories' ? fullStories(tellerOptions) : subjectsOnly(tellerOptions);
+      const tellAt = inputs.tell === 'stories' ? fullStories(tellerOptions, configs) : subjectsOnly(tellerOptions);
       const options = { ...DEFAULT_PLAN, ...inputs };
-      const planned: PlannedStory[] = [];
       setStatus(`Asking for story 1, of up to ${inputs.maxStories}…`);
       for await (const story of planTrip(found, options, tellAt, controller.signal)) {
-        planned.push(story);
-        setStories([...planned]);
+        // Added to what's there, so a version added to an earlier story meanwhile isn't lost.
+        setStories((current) => [...current, story]);
         setStatus(`Asking for story ${story.number + 1}, of up to ${inputs.maxStories}…`);
       }
 
@@ -240,6 +317,41 @@ export function TripPreview() {
             onChange={(event) => set('styleNotes', event.target.value)}
           />
         </label>
+        <fieldset className="wide trip-versions" hidden={inputs.tell !== 'stories'}>
+          <legend>Tell each story with</legend>
+          {configs.map((config, index) => (
+            <div key={index} className="trip-version-row">
+              <ConfigPicker
+                config={config}
+                onChange={(changed) =>
+                  set('versions', formatVersions(configs.map((other, at) => (at === index ? changed : other))))
+                }
+              />
+              {configs.length > 1 && (
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => set('versions', formatVersions(configs.filter((_, at) => at !== index)))}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          ))}
+          {configs.length < MAX_VERSIONS && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => set('versions', formatVersions([...configs, configs[configs.length - 1]]))}
+            >
+              + Another version to compare
+            </button>
+          )}
+          <p className="trip-why">
+            The first version picks each story's subject, and the trip is timed by it. The others tell the same subject,
+            from the same place, so they can be compared. Each one is a call to Claude.
+          </p>
+        </fieldset>
         <div className="controls wide">
           <button className="primary" disabled={planning}>
             Preview the trip
@@ -258,9 +370,20 @@ export function TripPreview() {
       {route && (
         <>
           <Summary route={route} stories={stories} />
+          {stories.length > 0 && (
+            <button type="button" className="link" onClick={download}>
+              Download this preview as JSON
+            </button>
+          )}
           <div className="trip-layout">
             <TripMap route={route} stories={stories} selected={selected} onSelect={setSelected} />
-            <Timeline route={route} stories={stories} selected={selected} onSelect={setSelected} />
+            <Timeline
+              route={route}
+              stories={stories}
+              selected={selected}
+              onSelect={setSelected}
+              onAddVersion={inputs.tell === 'stories' ? addVersion : undefined}
+            />
           </div>
         </>
       )}
@@ -280,7 +403,43 @@ function Summary({ route, stories }: { route: Route; stories: PlannedStory[] }) 
       {miles(route.distanceM)} {route.mode === 'driving' ? 'by car' : 'on foot'}, {clock(route.durationS)}.{' '}
       {told.length} {told.length === 1 ? 'story' : 'stories'}, talking for{' '}
       {Math.round((100 * talkingS) / route.durationS)}% of the way.
+      {costByConfig(stories).map(({ config, count, costUsd }) => (
+        <span key={`${config.model}:${config.effort}`} className="trip-cost">
+          {describeConfig(config)}: {dollars(costUsd)} for {count} {count === 1 ? 'story' : 'stories'}, about{' '}
+          {dollars(costUsd / count)} each.
+        </span>
+      ))}
     </p>
+  );
+}
+
+/** A model and effort to tell a story with. */
+function ConfigPicker({ config, onChange }: { config: StoryConfig; onChange: (config: StoryConfig) => void }) {
+  return (
+    <>
+      <select
+        aria-label="Model"
+        value={config.model}
+        onChange={(event) => onChange({ ...config, model: event.target.value })}
+      >
+        {STORY_MODELS.map((model) => (
+          <option key={model.id} value={model.id}>
+            {model.label}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Effort"
+        value={config.effort}
+        onChange={(event) => onChange({ ...config, effort: event.target.value as Effort })}
+      >
+        {EFFORTS.map((effort) => (
+          <option key={effort} value={effort}>
+            {effort} effort
+          </option>
+        ))}
+      </select>
+    </>
   );
 }
 
@@ -289,6 +448,9 @@ type ViewProps = {
   stories: PlannedStory[];
   selected?: number;
   onSelect: (number: number) => void;
+
+  /** Tells one more version of a story: only for full stories. */
+  onAddVersion?: (number: number, config: StoryConfig) => Promise<void>;
 };
 
 const toLeaflet = (points: LatLon[]) => points.map(({ lat, lon }) => [lat, lon] as [number, number]);
@@ -369,7 +531,7 @@ function FocusStory({ route, story }: { route: Route; story?: PlannedStory }) {
   return null;
 }
 
-function Timeline({ route, stories, selected, onSelect }: ViewProps) {
+function Timeline({ route, stories, selected, onSelect, onAddVersion }: ViewProps) {
   // Turns go between the stories, by when they come: a turn before a story asked for at the same moment.
   const entries: ({ at: number } & ({ story: PlannedStory } | { step: RouteStep }))[] = [
     ...stories.map((story) => ({ at: story.asked.t, story })),
@@ -393,6 +555,7 @@ function Timeline({ route, stories, selected, onSelect }: ViewProps) {
             story={entry.story}
             chosen={entry.story.number === selected}
             onSelect={onSelect}
+            onAddVersion={onAddVersion}
           />
         ),
       )}
@@ -404,12 +567,19 @@ function StoryEntry({
   story,
   chosen,
   onSelect,
+  onAddVersion,
 }: {
   story: PlannedStory;
   chosen: boolean;
   onSelect: (number: number) => void;
+  onAddVersion?: (number: number, config: StoryConfig) => Promise<void>;
 }) {
   const { subject, asked } = story;
+  const versions = story.versions ?? [];
+  const [shown, setShown] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const [newConfig, setNewConfig] = useState<StoryConfig>(versions[0]?.config ?? USUAL_CONFIG);
+  const version = versions[shown];
   const moving = [
     asked.road && `on ${asked.road}`,
     asked.heading !== undefined && `heading ${compassWord(asked.heading)}`,
@@ -450,14 +620,84 @@ function StoryEntry({
           .join(' · ')}
       </div>
       <div className="trip-why">{subject.why}</div>
-      {story.title && <h3>{story.title}</h3>}
-      {story.text ? (
-        <p className="trip-text">{story.text}</p>
+      {versions.length > 0 && (
+        <div className="trip-tabs" role="tablist">
+          {versions.map((other, index) => (
+            <button
+              key={index}
+              type="button"
+              role="tab"
+              className="small"
+              aria-selected={index === shown}
+              onClick={() => setShown(index)}
+            >
+              {describeConfig(other.config)}
+              {other.usage?.costUsd !== undefined && ` · ${dollars(other.usage.costUsd)}`}
+            </button>
+          ))}
+        </div>
+      )}
+      {version ? (
+        <VersionView version={version} timedBy={shown === 0} />
       ) : (
-        <p className="trip-why">Timed as {story.words} words: the length's target.</p>
+        <>
+          {story.title && <h3>{story.title}</h3>}
+          {story.text ? (
+            <p className="trip-text">{story.text}</p>
+          ) : (
+            <p className="trip-why">Timed as {story.words} words: the length's target.</p>
+          )}
+        </>
+      )}
+      {onAddVersion && (
+        <div className="trip-add-version">
+          <ConfigPicker config={newConfig} onChange={setNewConfig} />
+          <button
+            type="button"
+            className="small"
+            disabled={adding}
+            onClick={async () => {
+              setAdding(true);
+              await onAddVersion(story.number, newConfig);
+              setAdding(false);
+              setShown(versions.length);
+            }}
+          >
+            {adding ? 'Telling…' : 'Tell it this way too'}
+          </button>
+        </div>
       )}
     </li>
   );
+}
+
+/** One version of a story: its title and text, and what telling it took. */
+function VersionView({ version, timedBy }: { version: StoryVersion; timedBy: boolean }) {
+  const { usage } = version;
+  const words = version.text ? version.text.split(/\s+/).filter(Boolean).length : 0;
+  return (
+    <>
+      {version.title && <h3>{version.title}</h3>}
+      {version.text && <p className="trip-text">{version.text}</p>}
+      {version.error && <p className="error">{version.error}</p>}
+      <p className="trip-why">
+        {[
+          `${words} words`,
+          timedBy && 'the trip is timed by this version',
+          usage && `${usage.inputTokens} tokens in, ${usage.outputTokens} out (thinking included)`,
+          usage?.costUsd !== undefined && `about ${dollars(usage.costUsd)}`,
+          usage && usage.servedBy !== usage.model && `answered by ${usage.servedBy} after ${usage.model} declined`,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </p>
+    </>
+  );
+}
+
+/** Dollars, with enough places to tell small calls apart. */
+function dollars(amount: number): string {
+  return `$${amount < 0.1 ? amount.toFixed(4) : amount.toFixed(2)}`;
 }
 
 /** Seconds as m:ss, or h:mm:ss from an hour. */
