@@ -163,5 +163,12 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:text="Forget stories heard" />
+
+        <TextView
+            android:id="@+id/version"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="16dp"
+            android:alpha="0.5" />
     </LinearLayout>
 </ScrollView>

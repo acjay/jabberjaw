@@ -29,6 +29,10 @@
   "workers_dev": true,
   "preview_urls": true,
 
+  // The Android app's builds (server/android.ts), which GitHub Actions puts under downloads/ in the
+  // bucket that also keeps spoken audio, made in the dashboard.
+  "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "jabberjaw-audio" }],
+
   // Settings for `wrangler preview` (Worker Previews, the preview builds for branches).
   // Previews don't inherit `vars`: they get only what's here, so keep these in step with `vars`
   // above.
@@ -38,5 +42,6 @@
       "JABBERJAW_EFFORT": "low",
       "OPENAI_TTS_MODEL": "gpt-4o-mini-tts",
     },
+    "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "jabberjaw-audio" }],
   },
 }
