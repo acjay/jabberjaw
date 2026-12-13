@@ -17,9 +17,8 @@ import { DomEvent, divIcon, type LatLng, latLng, type Popup as LeafletPopup } fr
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import type { LatLon } from '../shared/geo.ts';
-import { formatPoint } from './routes.ts';
-import { findSpot, parseCoordinates } from './spot.ts';
-import type { Settings, SpotSpeed } from './store.ts';
+import { findSpot, placeFromText, placeText, pointPlace, type Place } from './spot.ts';
+import type { CompassHeading, Settings, SpotSpeed } from './store.ts';
 
 /** Where the map starts when no spot has been picked: the contiguous United States. */
 const OVERVIEW = { center: latLng(39.5, -98.35), zoom: 4 };
@@ -28,7 +27,7 @@ const OVERVIEW = { center: latLng(39.5, -98.35), zoom: 4 };
 const CLOSE_ZOOM = 14;
 
 /** The compass, as the menu lays it out: three rows, with "any direction" in the middle. */
-const COMPASS: (readonly [label: string, degrees: number | undefined])[][] = [
+const COMPASS: (readonly [label: string, degrees: CompassHeading | undefined])[][] = [
   [
     ['↖ NW', 315],
     ['↑ N', 0],
@@ -46,7 +45,7 @@ const COMPASS: (readonly [label: string, degrees: number | undefined])[][] = [
   ],
 ];
 
-const DIRECTION_NAMES: Record<number, string> = {
+const DIRECTION_NAMES: Record<CompassHeading, string> = {
   0: 'north',
   45: 'northeast',
   90: 'east',
@@ -70,9 +69,9 @@ type TestMapProps = {
 
 export function TestMap({ settings, onChange, ends, children }: TestMapProps) {
   const trip = settings.testSource === 'trip';
-  const picked = parseCoordinates(trip ? settings.tripFrom : settings.spot);
-  const from = ends?.from ?? parseCoordinates(settings.tripFrom);
-  const to = ends?.to ?? parseCoordinates(settings.tripTo);
+  const picked = pointOf(trip ? settings.tripFrom : settings.spot);
+  const from = ends?.from ?? pointOf(settings.tripFrom);
+  const to = ends?.to ?? pointOf(settings.tripTo);
   const [menuAt, setMenuAt] = useState<LatLng>();
   const popup = useRef<LeafletPopup>(null);
 
@@ -80,12 +79,12 @@ export function TestMap({ settings, onChange, ends, children }: TestMapProps) {
   const [found, setFound] = useState<LatLng>();
 
   const pick = (at: LatLng, changes: Pick<Settings, 'spotMode' | 'spotHeading'> & Partial<Settings>) => {
-    onChange({ spot: pointText(at), ...changes });
+    onChange({ spot: placeAt(at), ...changes });
     setMenuAt(undefined);
   };
 
   const pickEnd = (at: LatLng, end: 'tripFrom' | 'tripTo') => {
-    onChange({ [end]: pointText(at) });
+    onChange({ [end]: placeAt(at) });
     setMenuAt(undefined);
   };
 
@@ -142,12 +141,12 @@ export function TestMap({ settings, onChange, ends, children }: TestMapProps) {
                 key={menuAt.toString()}
                 // Each step is a different size: refit the popup, and pan so all of it shows.
                 onStep={() => popup.current?.update()}
-                onWalk={() => pick(menuAt, { spotMode: 'walking', spotHeading: '' })}
+                onWalk={() => pick(menuAt, { spotMode: 'walking', spotHeading: null })}
                 onDrive={(speed, heading) =>
                   pick(menuAt, {
                     spotMode: 'driving',
                     spotSpeed: speed,
-                    spotHeading: heading == null ? '' : String(heading),
+                    spotHeading: heading ?? null,
                   })
                 }
               />
@@ -167,7 +166,7 @@ function PickMenu({
   onStep,
 }: {
   onWalk: () => void;
-  onDrive: (speed: SpotSpeed, heading: number | undefined) => void;
+  onDrive: (speed: SpotSpeed, heading: CompassHeading | undefined) => void;
   onStep: () => void;
 }) {
   const [speed, setSpeed] = useState<SpotSpeed>();
@@ -225,7 +224,7 @@ function PlaceSearch({ onFound }: { onFound: (at: LatLng) => void }) {
   const search = async () => {
     setProblem(undefined);
     try {
-      const found = await findSpot(text);
+      const found = await findSpot(placeFromText(text) ?? null);
       onFound(latLng(found.lat, found.lon));
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error));
@@ -273,9 +272,14 @@ function FlyTo({ target }: { target?: LatLng }) {
 }
 
 /** A point's coordinates, as they go into the settings. */
-function pointText(at: LatLng): string {
+function placeAt(at: LatLng): Place {
   const wrapped = at.wrap();
-  return formatPoint(wrapped.lat, wrapped.lng);
+  return pointPlace(wrapped.lat, wrapped.lng);
+}
+
+/** Where a place is on the map, if it's a point; a named place is found only when the trip starts. */
+function pointOf(place: Place | null): LatLon | undefined {
+  return place?.kind === 'point' ? { lat: place.lat, lon: place.lon } : undefined;
 }
 
 /** A trip's start (A) or end (B). */
@@ -285,7 +289,7 @@ function endIcon(letter: 'A' | 'B') {
 
 /** The picked spot's marker: an arrow pointing the way the driver's heading, or a dot. */
 function spotIcon(settings: Settings) {
-  const heading = settings.spotHeading === '' ? undefined : Number(settings.spotHeading);
+  const heading = settings.spotHeading;
   const html =
     heading == null
       ? '<span class="spot-dot"></span>'
@@ -295,12 +299,12 @@ function spotIcon(settings: Settings) {
 
 /** What the picked spot is, in words, under the map. */
 function describeSpot(settings: Settings): string {
-  if (!settings.spot.trim()) return 'Click the map to pick a spot.';
+  if (!settings.spot) return 'Click the map to pick a spot.';
 
-  const heading = settings.spotHeading === '' ? undefined : DIRECTION_NAMES[Number(settings.spotHeading)];
+  const heading = settings.spotHeading == null ? undefined : DIRECTION_NAMES[settings.spotHeading];
   const how =
     settings.spotMode === 'walking'
       ? 'Walking'
       : `Driving${heading ? ` ${heading}` : ''} at ${settings.spotSpeed === 'city' ? 'city' : 'highway'} speed`;
-  return `${how}, at ${settings.spot}.`;
+  return `${how}, at ${placeText(settings.spot)}.`;
 }
