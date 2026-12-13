@@ -12,6 +12,13 @@ import type { LatLon } from '../shared/geo.ts';
 import type { Area, AreaKind } from '../shared/types.ts';
 import type { TripStory } from './trip.ts';
 
+/** What the map needs of a story: where it was told, and what about. */
+export type MapStory = Pick<TripStory, 'number' | 'title' | 'subject' | 'startedAt' | 'endedAt'> & {
+  /** The trail's length when it started and ended: its stretch of the trail. */
+  startTrail: number;
+  endTrail?: number;
+};
+
 const AREA_KINDS: AreaKind[] = ['road', 'neighborhood', 'town', 'county', 'state'];
 
 type TripStoriesProps = {
@@ -25,13 +32,50 @@ type TripStoriesProps = {
 export function TripStories({ trail, stories, position }: TripStoriesProps) {
   const [chosen, setChosen] = useState<number>();
   const story = stories.find((candidate) => candidate.number === chosen) ?? stories[stories.length - 1];
-  const area = useArea(story);
 
   if (!stories.length) return null;
 
   return (
     <details id="trip-stories" className="trip-stories" open>
       <summary>This trip's stories</summary>
+      <StoryMap trail={trail} stories={stories} story={story} onChoose={setChosen} position={position} />
+      <ol className="trip-story-list">
+        {stories.map((other) => (
+          <li key={other.number}>
+            <button
+              type="button"
+              className="link"
+              aria-pressed={other.number === story.number}
+              onClick={() => setChosen(other.number)}
+            >
+              <span className="story-pin">{other.number}</span> {other.title}
+            </button>
+            <span className="why"> {other.subject.name}</span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+type StoryMapProps = {
+  trail: LatLon[];
+  stories: MapStory[];
+
+  /** The story shown. */
+  story: MapStory;
+  onChoose: (number: number) => void;
+
+  /** Where the traveler is now, while a trip is on. */
+  position?: LatLon;
+};
+
+/** The trail, with the chosen story's start, end, stretch and subject, and the other stories' pins. */
+export function StoryMap({ trail, stories, story, onChoose, position }: StoryMapProps) {
+  const area = useArea(story);
+
+  return (
+    <>
       <MapContainer className="stories-map" center={toPoint(story.startedAt)} zoom={14} scrollWheelZoom={false}>
         <TileLayer
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -71,7 +115,7 @@ export function TripStories({ trail, stories, position }: TripStoriesProps) {
               key={other.number}
               position={toPoint(other.startedAt)}
               icon={pin(String(other.number), 'story-pin')}
-              eventHandlers={{ click: () => setChosen(other.number) }}
+              eventHandlers={{ click: () => onChoose(other.number) }}
             />
           ))}
         <Marker position={toPoint(story.startedAt)} icon={pin('▶', 'story-mark start')} interactive={false} />
@@ -91,27 +135,12 @@ export function TripStories({ trail, stories, position }: TripStoriesProps) {
         ▶ where it started, ■ where it ended, and in yellow, what it was about
         {story.subject.kind !== 'wikipedia' && !area ? ` (${story.subject.name}'s outline isn't shown)` : ''}.
       </p>
-      <ol className="trip-story-list">
-        {stories.map((other) => (
-          <li key={other.number}>
-            <button
-              type="button"
-              className="link"
-              aria-pressed={other.number === story.number}
-              onClick={() => setChosen(other.number)}
-            >
-              <span className="story-pin">{other.number}</span> {other.title}
-            </button>
-            <span className="why"> {other.subject.name}</span>
-          </li>
-        ))}
-      </ol>
-    </details>
+    </>
   );
 }
 
 /** The outline of the story's subject, when it's an area: fetched once a story is chosen. */
-function useArea(story?: TripStory): Area | undefined {
+function useArea(story?: MapStory): Area | undefined {
   const [area, setArea] = useState<Area>();
   const kind = story?.subject.kind as AreaKind | undefined;
   const wanted = story && kind && AREA_KINDS.includes(kind) ? story : undefined;
@@ -134,7 +163,7 @@ function useArea(story?: TripStory): Area | undefined {
 }
 
 /** Brings the chosen story into view: its stretch of the trail, and its subject. */
-function ShowStory({ story, trail, area }: { story: TripStory; trail: LatLon[]; area?: Area }) {
+function ShowStory({ story, trail, area }: { story: MapStory; trail: LatLon[]; area?: Area }) {
   const map = useMap();
 
   useEffect(() => {

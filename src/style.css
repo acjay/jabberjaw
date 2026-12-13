@@ -535,3 +535,25 @@ tr.chosen td:first-child {
 .trip-add-version button {
   flex: none;
 }
+
+.past-trips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.past-trips a {
+  font-weight: 600;
+}
+.past-trips .why {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.trip-story.dropped {
+  opacity: 0.75;
+  border-style: dashed;
+}
+.trip-story details {
+  margin-top: 0.5rem;
+}

@@ -40,6 +40,8 @@ near the end, ask for the next one, aimed at where you'll be; rest a few seconds
 - **Keeps your trips.** Each trip is kept in a database (D1, `server/history.ts`): where it went, and
   each story asked for on it, with its prompt, text, cost, and where it was told. `/api/trips` lists
   them, and `/api/trips/{id}` gives one in full, including stories asked for early and then dropped.
+- **Lets you look back.** **Past trips** (`/history`, `src/PastTrips.tsx`) lists them. Each trip has its
+  map and its stories, which you can play again, with what each one cost and how it was asked for.
 - **Shows where each story was told.** "This trip's stories" maps where you've been, with each story's
   start (▶) and end (■), and what it was about: a dot for a place, or the outline of a town, county,
   neighborhood, state or road (`/api/area`, from OpenStreetMap).
