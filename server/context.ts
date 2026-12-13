@@ -92,7 +92,7 @@ export function mergeCandidates(place: Place, articles: Candidate[]): Candidate[
 let lastNominatimCall = 0;
 
 /** Waits until another Nominatim request is allowed: its policy is at most one a second. */
-async function nominatimTurn() {
+export async function nominatimTurn() {
   const wait = lastNominatimCall + 1100 - Date.now();
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   lastNominatimCall = Date.now();

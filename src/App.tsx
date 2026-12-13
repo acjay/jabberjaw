@@ -6,10 +6,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { distanceM, METERS_PER_MILE, MPH_PER_METER_PER_SECOND } from '../shared/geo.ts';
 import type { Capabilities, ScoredCandidate } from '../shared/types.ts';
 import { settingSetter } from './setting.ts';
+import { placeText } from './spot.ts';
 import { saveSettings, type Settings } from './store.ts';
 import type { Phase, Trip, TripState } from './trip.ts';
 import { TripMode } from './TripMode.tsx';
-import { placeText } from './spot.ts';
+import { TripStories } from './TripStories.tsx';
 
 const PHASE_LABELS: Record<Phase, string> = {
   off: 'Off',
@@ -89,6 +90,8 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
         <button id="talk-now" className="link" hidden={state.phase !== 'waiting'} onClick={trip.talkNow}>
           Don't wait, tell me something now
         </button>
+
+        <TripStories trail={state.trail} stories={state.stories} position={on ? state.fix : undefined} />
 
         <SettingsPanel
           settings={settings}

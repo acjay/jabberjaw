@@ -341,6 +341,52 @@ tr.chosen td:first-child {
   font-size: 0.85rem;
 }
 
+/* This trip's stories, on a map of where the traveler has been. */
+.trip-stories {
+  margin-top: 1.25rem;
+}
+.trip-stories summary {
+  cursor: pointer;
+  margin-bottom: 0.5rem;
+}
+.stories-map {
+  height: 20rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--line);
+  /* Keeps Leaflet's panes under the page's own controls. */
+  z-index: 0;
+}
+.story-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  color: #14161a;
+  border: 2px solid #14161a;
+}
+.story-mark.start {
+  background: #7fd18b;
+}
+.story-mark.end {
+  background: #f27b6b;
+}
+.trip-story-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.trip-story-list button[aria-pressed='true'] {
+  font-weight: 700;
+}
+.trip-story-list .why {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 /* A Test trip: its options, the ends of the route on the map, and the preview under it. */
 .trip-options {
   display: grid;

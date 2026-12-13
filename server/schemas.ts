@@ -7,7 +7,16 @@
 import { z } from '@hono/zod-openapi';
 import type { LatLon } from '../shared/geo.ts';
 import { EFFORTS, STORY_MODEL_IDS } from '../shared/models.ts';
-import type { Candidate, Capabilities, Route, ScoredCandidate, Spot, StoryRequest, Told } from '../shared/types.ts';
+import type {
+  Area,
+  Candidate,
+  Capabilities,
+  Route,
+  ScoredCandidate,
+  Spot,
+  StoryRequest,
+  Told,
+} from '../shared/types.ts';
 
 /** Wikipedia's geosearch goes no farther. */
 export const MAX_RADIUS_M = 10_000;
@@ -154,6 +163,20 @@ export const RouteSchema = z
       .openapi({ description: 'Each turn, with the seconds (t) and meters (d) from the start to it.' }),
   })
   .openapi('Route') satisfies z.ZodType<Route>;
+
+export const AreaKindSchema = z.enum(['road', 'neighborhood', 'town', 'county', 'state'], {
+  message: 'Use road, neighborhood, town, county or state.',
+});
+
+export const AreaSchema = z
+  .object({
+    name: z.string(),
+    kind: AreaKindSchema,
+    geometry: z
+      .object({ type: z.string(), coordinates: z.array(z.unknown()) })
+      .openapi({ description: 'The outline, as a GeoJSON geometry, simplified to about 50 m.' }),
+  })
+  .openapi('Area') satisfies z.ZodType<Area>;
 
 export const ToldSchema = z
   .object({ subjectId: z.string(), subjectName: z.string(), title: z.string(), at: z.number() })
