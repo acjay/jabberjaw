@@ -17,7 +17,7 @@ import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 export type Person = {
   /** Their email address, or for a service token "service token <its client ID>". "local" when nobody's signed in. */
   id: string;
-  admin: boolean;
+  isAdmin: boolean;
 };
 
 /** Settings, kept as secrets so they needn't be in the repository (server/env.d.ts). */
@@ -36,7 +36,7 @@ let keys: { team: string; get: JWTVerifyGetKey } | undefined;
 /** The entry point: who sent this request. */
 export async function identify(request: Request): Promise<Person> {
   const id = await signedInAs(request);
-  return { id, admin: isAdmin(id) };
+  return { id, isAdmin: isAdmin(id) };
 }
 
 export function isAdmin(id: string): boolean {

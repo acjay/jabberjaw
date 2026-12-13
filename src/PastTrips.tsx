@@ -47,9 +47,9 @@ function TripList() {
   return (
     <>
       {me && <SignedIn me={me} />}
-      {me?.admin && <Spending />}
+      {me?.isAdmin && <Spending />}
       {trips.length ? (
-        <Trips trips={trips} showOwner={!!me?.admin} />
+        <Trips trips={trips} shouldShowOwner={!!me?.isAdmin} />
       ) : (
         <p className="mode-hint">No trips yet. Each trip you take is kept here.</p>
       )}
@@ -63,7 +63,7 @@ function SignedIn({ me }: { me: Me }) {
   return (
     <p className="mode-hint signed-in">
       {me.person === 'local' ? 'Not signed in' : `Signed in as ${me.person}`}
-      {me.admin && ' (admin)'} ·{' '}
+      {me.isAdmin && ' (admin)'} ·{' '}
       {me.dailyLimitUsd ? `${spent} of today's ${dollars(me.dailyLimitUsd)}` : `${spent} today`}
     </p>
   );
@@ -112,7 +112,7 @@ function Spending() {
   );
 }
 
-function Trips({ trips, showOwner }: { trips: TripSummary[]; showOwner: boolean }) {
+function Trips({ trips, shouldShowOwner }: { trips: TripSummary[]; shouldShowOwner: boolean }) {
   return (
     <>
       <ExportLinks base="/api/export" what="every trip" />
@@ -122,7 +122,7 @@ function Trips({ trips, showOwner }: { trips: TripSummary[]; showOwner: boolean 
             <a href={`/history/${trip.id}`}>{trip.label}</a>
             <div className="why">
               {[
-                showOwner && (trip.owner ?? 'from before sign-ins'),
+                shouldShowOwner && (trip.owner ?? 'from before sign-ins'),
                 when(trip.startedAt),
                 trip.endedAt && duration(trip.endedAt - trip.startedAt),
                 `${trip.storyCount} ${trip.storyCount === 1 ? 'story' : 'stories'}`,
@@ -159,7 +159,8 @@ function TripPage({ id }: { id: string }) {
   }, [id]);
 
   const told = useMemo(
-    () => (trip?.stories ?? []).filter((story) => story.played).sort((first, second) => first.number! - second.number!),
+    () =>
+      (trip?.stories ?? []).filter((story) => story.isPlayed).sort((first, second) => first.number! - second.number!),
     [trip],
   );
   const mapStories = useMemo(() => told.map((story) => toMapStory(story, trip?.trail ?? [])), [told, trip]);
@@ -168,7 +169,7 @@ function TripPage({ id }: { id: string }) {
 
   if (!trip) return <p className="mode-hint">Loading…</p>;
 
-  const dropped = trip.stories.filter((story) => !story.played);
+  const dropped = trip.stories.filter((story) => !story.isPlayed);
   const droppedCost = dropped.reduce((sum, story) => sum + (story.usage?.costUsd ?? 0), 0);
   const shown = mapStories.find((story) => story.number === chosen) ?? mapStories[0];
 
@@ -226,8 +227,8 @@ function TripPage({ id }: { id: string }) {
           <StoryEntry
             key={story.id}
             story={story}
-            chosen={story.number === chosen}
-            playing={playing === story.id}
+            isChosen={story.number === chosen}
+            isPlaying={playing === story.id}
             onChoose={() => setChosen(story.number!)}
             onPlay={() => void play(story)}
           />
@@ -236,8 +237,8 @@ function TripPage({ id }: { id: string }) {
           <StoryEntry
             key={story.id}
             story={story}
-            chosen={false}
-            playing={playing === story.id}
+            isChosen={false}
+            isPlaying={playing === story.id}
             onPlay={() => void play(story)}
           />
         ))}
@@ -248,16 +249,16 @@ function TripPage({ id }: { id: string }) {
 
 type StoryEntryProps = {
   story: StoredStory;
-  chosen: boolean;
-  playing: boolean;
+  isChosen: boolean;
+  isPlaying: boolean;
   onChoose?: () => void;
   onPlay: () => void;
 };
 
-function StoryEntry({ story, chosen, playing, onChoose, onPlay }: StoryEntryProps) {
+function StoryEntry({ story, isChosen, isPlaying, onChoose, onPlay }: StoryEntryProps) {
   const { usage } = story;
   return (
-    <li className={`trip-story${chosen ? ' chosen' : ''}${story.played ? '' : ' dropped'}`}>
+    <li className={`trip-story${isChosen ? ' chosen' : ''}${story.isPlayed ? '' : ' dropped'}`}>
       {onChoose ? (
         <button type="button" className="link" onClick={onChoose}>
           <span className="story-pin">{story.number}</span> {story.title}
@@ -270,14 +271,14 @@ function StoryEntry({ story, chosen, playing, onChoose, onPlay }: StoryEntryProp
           story.subject.name,
           story.startedAt && new Date(story.startedAt).toLocaleTimeString([], { timeStyle: 'short' }),
           story.startedAt && story.endedAt && duration(story.endedAt - story.startedAt),
-          !story.played && 'asked for ahead of time, then dropped: the traveler had gone elsewhere',
+          !story.isPlayed && 'asked for ahead of time, then dropped: the traveler had gone elsewhere',
         ]
           .filter(Boolean)
           .join(' · ')}
       </div>
       <div className="controls">
         <button type="button" className="small" onClick={onPlay}>
-          {playing ? 'Stop' : 'Play'}
+          {isPlaying ? 'Stop' : 'Play'}
         </button>
       </div>
       <p className="trip-text">{story.text}</p>

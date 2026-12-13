@@ -14,7 +14,7 @@ function bucket(): R2Bucket | undefined {
   return (env as { AUDIO?: R2Bucket }).AUDIO;
 }
 
-export type Speech = { audio: ArrayBuffer | ReadableStream; cached: boolean; voice: string; model: string };
+export type Speech = { audio: ArrayBuffer | ReadableStream; isCached: boolean; voice: string; model: string };
 
 /**
  * Speaks some text, from the bucket when it can. `keep` is given the write to the bucket, to
@@ -33,7 +33,7 @@ export async function speak(
 
   try {
     const saved = await store?.get(key);
-    if (saved) return { audio: saved.body, cached: true, voice, model };
+    if (saved) return { audio: saved.body, isCached: true, voice, model };
   } catch (error) {
     console.error('[speech-cache] read', error);
   }
@@ -55,7 +55,7 @@ export async function speak(
     );
   }
 
-  return { audio, cached: false, voice, model };
+  return { audio, isCached: false, voice, model };
 }
 
 /**

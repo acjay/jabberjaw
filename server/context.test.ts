@@ -20,7 +20,7 @@ describe('parseNominatim', () => {
     expect(place.road).toEqual({
       name: 'Lincoln Highway',
       ref: 'US 1',
-      major: true,
+      isMajor: true,
       wikipedia: 'U.S. Route 1 in New Jersey',
     });
 
@@ -35,7 +35,7 @@ describe('parseNominatim', () => {
       address: { road: 'Elm Street', town: 'Metuchen' },
     });
 
-    expect(place.road?.major).toBe(false);
+    expect(place.road?.isMajor).toBe(false);
   });
 });
 

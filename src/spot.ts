@@ -12,7 +12,7 @@ export type Place = { kind: 'point'; lat: number; lon: number } | { kind: 'named
 export const pointPlace = (lat: number, lon: number): Place => ({ kind: 'point', lat, lon });
 
 /** Whether two places are the same, as the settings would show them. */
-export function samePlace(one: Place | null, other: Place | null): boolean {
+export function isSamePlace(one: Place | null, other: Place | null): boolean {
   return one === other || (one != null && other != null && placeText(one) === placeText(other));
 }
 

@@ -30,7 +30,7 @@ import type { Person } from './identity.ts';
 import { charge, overLimit } from './limits.ts';
 import { tellStory } from './story.ts';
 import { speak } from './speech-cache.ts';
-import { speechCostUsd, TTS_VOICES, ttsAvailable } from './tts.ts';
+import { speechCostUsd, TTS_VOICES, isTtsAvailable } from './tts.ts';
 
 const TAG = 'Try the steps';
 
@@ -148,7 +148,7 @@ const scoresRoute = createRoute({
               speedMps: z.number(),
               radiusM: z.number(),
               told: z.array(z.string()),
-              jitter: z.boolean(),
+              isJittered: z.boolean(),
             }),
             place: z.string(),
             picked: z.string().nullable(),
@@ -235,7 +235,7 @@ const speechRoute = createRoute({
 /** The entry point: adds the playground routes to the app. */
 export function addPlaygroundRoutes(app: OpenAPIHono<AppEnv>) {
   app.openapi(speechRoute, async (context) => {
-    if (!ttsAvailable()) return context.json({ error: "Server speech isn't set up.", help: '/api/playground' }, 404);
+    if (!isTtsAvailable()) return context.json({ error: "Server speech isn't set up.", help: '/api/playground' }, 404);
 
     const { text, voice } = context.req.valid('query');
     const person = context.get('person');
@@ -245,14 +245,14 @@ export function addPlaygroundRoutes(app: OpenAPIHono<AppEnv>) {
     if (!speech && refusal) return context.json({ error: refusal, help: '/api/playground' }, 429);
     if (!speech) return context.json({ error: 'Speech failed.', help: '/api/playground' }, 502);
 
-    if (!speech.cached) charge(keep, person, 'speech', speechCostUsd(text));
+    if (!speech.isCached) charge(keep, person, 'speech', speechCostUsd(text));
 
     // Cacheable for a while, so the player's second fetch of this URL needn't ask for it again.
     return new Response(speech.audio, {
       headers: {
         'Content-Type': 'audio/mpeg',
         'Cache-Control': 'private, max-age=600',
-        'X-Speech-Cache': speech.cached ? 'hit' : 'miss',
+        'X-Speech-Cache': speech.isCached ? 'hit' : 'miss',
       },
     });
   });
@@ -302,7 +302,7 @@ export function addPlaygroundRoutes(app: OpenAPIHono<AppEnv>) {
           speedMps: speedOf(traveler),
           radiusM: radius,
           told: (traveler.told ?? []).map((told) => told.subjectId),
-          jitter: traveler.jitter === 'on',
+          isJittered: traveler.jitter === 'on',
         },
         place: place.line,
         picked: scored[0]?.name ?? null,
