@@ -26,19 +26,19 @@ type TripModeProps = {
   settings: Settings;
 
   /** Whether a trip is on, which locks the switch. */
-  running: boolean;
+  isRunning: boolean;
 
   /** Where the traveler is, while a trip is on. */
   position?: Fix;
   onChange: (changes: Partial<Settings>) => void;
 };
 
-export function TripMode({ settings, running, position, onChange }: TripModeProps) {
+export function TripMode({ settings, isRunning, position, onChange }: TripModeProps) {
   const set = settingSetter(onChange);
-  const live = settings.source === 'gps';
-  const trip = settings.testSource === 'trip';
-  const locked = running ? 'Stop the trip to switch' : undefined;
-  const { route, problem } = useTripRoute(settings, !live && trip);
+  const isLive = settings.source === 'gps';
+  const isTrip = settings.testSource === 'trip';
+  const locked = isRunning ? 'Stop the trip to switch' : undefined;
+  const { route, problem } = useTripRoute(settings, !isLive && isTrip);
   const [stories, setStories] = useState<PlannedStory[]>([]);
   const [selected, setSelected] = useState<number>();
   const preset = ROUTES.find(
@@ -60,8 +60,8 @@ export function TripMode({ settings, running, position, onChange }: TripModeProp
       <div className="mode-switch" role="group" aria-label="Location">
         <button
           type="button"
-          aria-pressed={live}
-          disabled={running}
+          aria-pressed={isLive}
+          disabled={isRunning}
           title={locked}
           onClick={() => onChange({ source: 'gps' })}
         >
@@ -69,8 +69,8 @@ export function TripMode({ settings, running, position, onChange }: TripModeProp
         </button>
         <button
           type="button"
-          aria-pressed={!live}
-          disabled={running}
+          aria-pressed={!isLive}
+          disabled={isRunning}
           title={locked}
           onClick={() => onChange({ source: settings.testSource })}
         >
@@ -78,36 +78,36 @@ export function TripMode({ settings, running, position, onChange }: TripModeProp
         </button>
       </div>
 
-      <p className="mode-hint" hidden={!live}>
+      <p className="mode-hint" hidden={!isLive}>
         Follows your device's location as you travel.
       </p>
 
-      {!live && (
+      {!isLive && (
         <form id="test-mode" className="settings" onSubmit={(event) => event.preventDefault()}>
           <label className="check">
             <input
               type="checkbox"
               name="destination"
-              checked={trip}
-              disabled={running}
+              checked={isTrip}
+              disabled={isRunning}
               title={locked}
               onChange={(event) => switchTest(event.target.checked ? 'trip' : 'spot')}
             />
             Travel to a destination
           </label>
           <p className="mode-hint">
-            {trip
+            {isTrip
               ? 'Click the map to set where the trip starts (A) and ends (B), or pick a preset. Start drives it in simulated time.'
               : 'Click the map to pick a spot, and how you’re passing it. Check the box above to take a trip instead.'}
           </p>
-          {trip && (
+          {isTrip && (
             <div className="trip-options">
               <label>
                 Preset
                 <select
                   name="preset"
                   value={preset?.id ?? ''}
-                  disabled={running}
+                  disabled={isRunning}
                   onChange={(event) => {
                     const chosen = ROUTES.find((candidate) => candidate.id === event.target.value);
                     if (chosen) onChange(presetSettings(chosen));
@@ -123,7 +123,7 @@ export function TripMode({ settings, running, position, onChange }: TripModeProp
               </label>
               <label>
                 Traveling by
-                <select name="tripMode" value={settings.tripMode} disabled={running} onChange={set('tripMode')}>
+                <select name="tripMode" value={settings.tripMode} disabled={isRunning} onChange={set('tripMode')}>
                   <option value="driving">Car</option>
                   <option value="walking">Foot</option>
                 </select>
@@ -140,13 +140,13 @@ export function TripMode({ settings, running, position, onChange }: TripModeProp
           )}
           <TestMap
             settings={settings}
-            onChange={running ? () => {} : onChange}
+            onChange={isRunning ? () => {} : onChange}
             ends={route && { from: route.points[0], to: route.points[route.points.length - 1] }}
           >
-            {trip && route && (
+            {isTrip && route && (
               <StoryLayers route={route} stories={stories} selected={selected} onSelect={setSelected} />
             )}
-            {position && running && (
+            {position && isRunning && (
               <CircleMarker
                 center={[position.lat, position.lon]}
                 radius={8}
@@ -155,11 +155,11 @@ export function TripMode({ settings, running, position, onChange }: TripModeProp
               />
             )}
           </TestMap>
-          {trip && <p className="spot-summary">{describeTrip(settings, route, problem)}</p>}
+          {isTrip && <p className="spot-summary">{describeTrip(settings, route, problem)}</p>}
         </form>
       )}
 
-      {!live && trip && (
+      {!isLive && isTrip && (
         <TripPlanner
           settings={settings}
           route={route}
@@ -174,7 +174,7 @@ export function TripMode({ settings, running, position, onChange }: TripModeProp
 }
 
 /** The route between the trip's two ends, found again whenever either end or the way of traveling changes. */
-function useTripRoute(settings: Settings, wanted: boolean) {
+function useTripRoute(settings: Settings, isWanted: boolean) {
   const [route, setRoute] = useState<Route>();
   const [problem, setProblem] = useState<string>();
   const { tripFrom, tripTo, tripMode } = settings;
@@ -186,7 +186,7 @@ function useTripRoute(settings: Settings, wanted: boolean) {
   useEffect(() => {
     setRoute(undefined);
     setProblem(undefined);
-    if (!wanted || !tripFrom || !tripTo) return;
+    if (!isWanted || !tripFrom || !tripTo) return;
 
     const controller = new AbortController();
     fetchRoute(tripFrom, tripTo, tripMode, controller.signal)
@@ -195,7 +195,7 @@ function useTripRoute(settings: Settings, wanted: boolean) {
         if (!controller.signal.aborted) setProblem(error instanceof Error ? error.message : String(error));
       });
     return () => controller.abort();
-  }, [wanted, fromKey, toKey, tripMode]);
+  }, [isWanted, fromKey, toKey, tripMode]);
 
   return { route, problem };
 }
