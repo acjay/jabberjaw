@@ -8,7 +8,7 @@
  */
 import type { Effort } from '../shared/models.ts';
 import type { ScoredCandidate, StoryLength, StoryRequest, StoryUsage, Told, TravelMode } from '../shared/types.ts';
-import { readEvents } from './story-events.ts';
+import { readEvents, serverRefusal } from './story-events.ts';
 import type { Moment, TellAt, Telling } from './trip-plan.ts';
 
 export type TellerOptions = { mode: TravelMode; length: StoryLength; styleNotes?: string };
@@ -105,7 +105,7 @@ async function tellOnce(
     body: JSON.stringify(request),
     signal,
   });
-  if (!response.ok || !response.body) throw new Error(`The server said ${response.status}.`);
+  if (!response.ok || !response.body) throw await serverRefusal(response);
 
   const telling: Telling = { text: '' };
   const version: StoryVersion = { config, text: '' };

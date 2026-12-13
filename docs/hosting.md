@@ -53,9 +53,24 @@ You need a Cloudflare account; the free plan is enough (see Costs below).
 
 **Anyone who can open the app can spend your Claude credit.** Each story is one Claude request (and, with the OpenAI voice, a few speech requests). The production and preview URLs are public unless protected. Ways to keep that in hand:
 
-- **Past trips can be read by anyone who can open the app,** through `/api/trips`: where each trip went, and its stories. Access keeps them private too.
+- **Past trips can be read by anyone who can open the app,** through `/api/trips`: where each trip went, and its stories. Access keeps them private too, and each signed-in person sees only their own.
 - Protect them with **Cloudflare Access** (setup step 2, or later under the Worker's **Settings** → **Domains & Routes**).
 - Set a monthly **spend limit** in the Claude Console, and in OpenAI's, if you add that key.
+
+## Letting other people try it
+
+Testers sign in through Cloudflare Access with a code emailed to them: they don't need a Cloudflare account. Each sees only their own trips, and has a daily limit on what their stories cost. You, as an admin, see everyone's trips, with who took each, and what each person has spent, on **Past trips**.
+
+1. **Let them sign in by email:** in Cloudflare Zero Trust, **Settings** → **Authentication** → **Login methods**, add **One-time PIN**.
+2. **List them:** under **Access** → **Access groups**, make a group, e.g. "Jabberjaw testers", with their email addresses. To add someone later, add their address there.
+3. **Let the group in:** under **Access** → **Applications**, edit the production app's policy to include the group, alongside your own address. Leave it off the previews' app, if they have their own, unless testers should try previews too.
+4. **Keep them signed in:** on the same application, set **Session duration** to something long, e.g. 1 month, so a drive doesn't start with a sign-in.
+5. **Make yourself the admin:** on the Worker, add a secret `JABBERJAW_ADMINS` with your email address (several, comma-separated). Until it's set, everyone is an admin, as before there were testers. Add it on both the **Production** and **Previews Base** tabs, like the keys.
+6. **Check sign-ins properly (recommended):** the app reads who's signed in from the header Access adds. To have it check Access's signed token instead, add two more secrets: `ACCESS_TEAM_DOMAIN`, your team's domain, e.g. `myteam.cloudflareaccess.com` (Zero Trust shows it under **Settings**), and `ACCESS_AUD`, the application's **Application Audience (AUD) Tag** (on its **Overview**; if previews have their own app, add both tags, comma-separated). Once they're set, a request without a valid sign-in is turned down.
+
+**The daily limit** is `JABBERJAW_DAILY_LIMIT_USD` in `wrangler.jsonc`: $3 a day at list prices, about a hundred stories with an OpenAI voice. Days start at midnight UTC. Admins have none. Past the limit, a tester gets no new stories or speech until the next day, but can still replay past trips, whose audio was kept.
+
+**Trips from before** sign-ins have no owner, so only admins see them.
 
 ## Local development
 

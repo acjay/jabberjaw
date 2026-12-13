@@ -19,6 +19,8 @@
     "JABBERJAW_MODEL": "claude-opus-5-5",
     "JABBERJAW_EFFORT": "low",
     "OPENAI_TTS_MODEL": "gpt-4o-mini-tts",
+    // What a tester's stories and speech may cost a day, in US dollars (server/identity.ts).
+    "JABBERJAW_DAILY_LIMIT_USD": "3",
   },
 
   "observability": { "enabled": true },
@@ -47,6 +49,7 @@
       "JABBERJAW_MODEL": "claude-opus-5-5",
       "JABBERJAW_EFFORT": "low",
       "OPENAI_TTS_MODEL": "gpt-4o-mini-tts",
+      "JABBERJAW_DAILY_LIMIT_USD": "3",
     },
 
     // The same database as production, so trips taken on a preview build are kept with the rest.

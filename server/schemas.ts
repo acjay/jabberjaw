@@ -9,6 +9,8 @@ import type { LatLon } from '../shared/geo.ts';
 import { EFFORTS, STORY_MODEL_IDS } from '../shared/models.ts';
 import type {
   Area,
+  Me,
+  PersonSpending,
   StoredStory,
   StoredTrip,
   StoryPlayback,
@@ -266,6 +268,7 @@ export const TripUpdateSchema = z
 
 export const TripSummarySchema = TripStartSchema.extend({
   endedAt: z.number().optional(),
+  owner: z.string().optional().openapi({ description: 'Who took it. None for trips from before there were testers.' }),
   storyCount: z.number(),
   costUsd: z
     .number()
@@ -335,3 +338,23 @@ export function describeIssues(error: z.ZodError): string {
 export const ErrorSchema = z
   .object({ error: z.string(), help: z.string().openapi({ example: '/api/playground' }) })
   .openapi('Error');
+
+export const PersonSpendingSchema = z
+  .object({
+    person: z.string().openapi({ example: 'someone@example.com' }),
+    todayUsd: z.number().openapi({ description: 'Since midnight UTC.' }),
+    weekUsd: z.number().openapi({ description: 'Today and the 6 days before.' }),
+    totalUsd: z.number(),
+    stories: z.number(),
+    lastAt: z.number(),
+  })
+  .openapi('PersonSpending') satisfies z.ZodType<PersonSpending>;
+
+export const MeSchema = z
+  .object({
+    person: z.string().openapi({ example: 'someone@example.com' }),
+    admin: z.boolean().openapi({ description: "Sees everyone's trips and spending, with no daily limit." }),
+    spentTodayUsd: z.number().openapi({ description: 'What their stories and speech have cost since midnight UTC.' }),
+    dailyLimitUsd: z.number().optional(),
+  })
+  .openapi('Me') satisfies z.ZodType<Me>;
