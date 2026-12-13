@@ -557,3 +557,32 @@ tr.chosen td:first-child {
 .trip-story details {
   margin-top: 0.5rem;
 }
+
+.export-links {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.feedback {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+.feedback-ratings {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.feedback-ratings button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.feedback-status {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.feedback textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 0.9rem;
+}

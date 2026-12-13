@@ -42,6 +42,9 @@ near the end, ask for the next one, aimed at where you'll be; rest a few seconds
   them, and `/api/trips/{id}` gives one in full, including stories asked for early and then dropped.
 - **Lets you look back.** **Past trips** (`/history`, `src/PastTrips.tsx`) lists them. Each trip has its
   map and its stories, which you can play again, with what each one cost and how it was asked for.
+- **Takes your feedback.** Each past story and trip takes a thumbs up or down and a note, and a trip,
+  or all of them, downloads as JSON or Markdown (`server/export.ts`), everything kept about each story
+  with your feedback, ready to read or paste into a conversation about making the stories better.
 - **Pays for speech once.** An OpenAI voice's audio is kept (R2, `server/speech-cache.ts`), so the same
   words in the same voice are free the second time, and what each story's speech cost is kept with it.
 - **Shows where each story was told.** "This trip's stories" maps where you've been, with each story's

@@ -3,11 +3,14 @@
  * trip on its own page (/history/<id>), with its map and its stories. Each story can be played
  * again, in the voice chosen in Settings, and shows what it cost and how it was asked for. Stories
  * asked for early and then dropped are listed after the rest, since they cost too.
+ *
+ * Each story and trip takes feedback, a thumbs up or down and a note, kept on the server. A trip, or
+ * all of them, can be downloaded as JSON or as Markdown, to read or to paste into a conversation.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { distanceM, type LatLon } from '../shared/geo.ts';
 import { describeConfig } from '../shared/models.ts';
-import type { StoredStory, StoredTrip, TripSummary } from '../shared/types.ts';
+import type { Feedback, StoredStory, StoredTrip, TripSummary } from '../shared/types.ts';
 import { Narrator } from './narrator.ts';
 import { loadSettings } from './store.ts';
 import { type MapStory, StoryMap } from './TripStories.tsx';
@@ -39,23 +42,35 @@ function TripList() {
   if (!trips.length) return <p className="mode-hint">No trips yet. Each trip you take is kept here.</p>;
 
   return (
-    <ol className="past-trips">
-      {trips.map((trip) => (
-        <li key={trip.id}>
-          <a href={`/history/${trip.id}`}>{trip.label}</a>
-          <div className="why">
-            {[
-              when(trip.startedAt),
-              trip.endedAt && duration(trip.endedAt - trip.startedAt),
-              `${trip.storyCount} ${trip.storyCount === 1 ? 'story' : 'stories'}`,
-              dollars(trip.costUsd + trip.speechCostUsd),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </div>
-        </li>
-      ))}
-    </ol>
+    <>
+      <ExportLinks base="/api/export" what="every trip" />
+      <ol className="past-trips">
+        {trips.map((trip) => (
+          <li key={trip.id}>
+            <a href={`/history/${trip.id}`}>{trip.label}</a>
+            <div className="why">
+              {[
+                when(trip.startedAt),
+                trip.endedAt && duration(trip.endedAt - trip.startedAt),
+                `${trip.storyCount} ${trip.storyCount === 1 ? 'story' : 'stories'}`,
+                dollars(trip.costUsd + trip.speechCostUsd),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+/** Links to download trips as JSON or Markdown. */
+function ExportLinks({ base, what }: { base: string; what: string }) {
+  return (
+    <p className="export-links">
+      Download {what}: <a href={`${base}?format=markdown`}>Markdown</a> · <a href={`${base}?format=json`}>JSON</a>
+    </p>
   );
 }
 
@@ -126,6 +141,8 @@ function TripPage({ id }: { id: string }) {
         )}
       </p>
       <p className="trip-summary">{trip.label}</p>
+      <FeedbackBox url={`/api/trips/${trip.id}/feedback`} what="this trip" initial={trip.feedback} />
+      <ExportLinks base={`/api/trips/${trip.id}/export`} what="this trip" />
       {shown && (
         <div className="trip-stories">
           <StoryMap trail={trip.trail} stories={mapStories} story={shown} onChoose={setChosen} />
@@ -191,6 +208,7 @@ function StoryEntry({ story, chosen, playing, onChoose, onPlay }: StoryEntryProp
         </button>
       </div>
       <p className="trip-text">{story.text}</p>
+      <FeedbackBox url={`/api/stories/${story.id}/feedback`} what="this story" initial={story.feedback} />
       <p className="trip-why">{describeCost(story)}</p>
       <details>
         <summary>How it was asked for</summary>
@@ -199,6 +217,71 @@ function StoryEntry({ story, chosen, playing, onChoose, onPlay }: StoryEntryProp
         {usage && <pre className="prompt">{JSON.stringify(usage, null, 2)}</pre>}
       </details>
     </li>
+  );
+}
+
+type Saving = 'saving' | 'saved' | 'failed' | undefined;
+
+/**
+ * A thumbs up or down and a note, kept on the server: the rating when it's pressed, the note when
+ * the box loses focus. Pressing a rating again clears it.
+ */
+function FeedbackBox({ url, what, initial }: { url: string; what: string; initial?: Feedback }) {
+  const [rating, setRating] = useState(initial?.rating);
+  const [note, setNote] = useState(initial?.note ?? '');
+  const [saving, setSaving] = useState<Saving>();
+  const kept = useRef<{ rating?: Feedback['rating']; note: string }>({
+    rating: initial?.rating,
+    note: initial?.note ?? '',
+  });
+
+  const save = async (next: { rating?: Feedback['rating']; note: string }) => {
+    if (next.rating === kept.current.rating && next.note.trim() === kept.current.note.trim()) return;
+
+    setSaving('saving');
+    try {
+      const response = await fetch(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating: next.rating, note: next.note }),
+      });
+      if (!response.ok) throw new Error(`The server said ${response.status}.`);
+
+      kept.current = next;
+      setSaving('saved');
+    } catch {
+      setSaving('failed');
+    }
+  };
+
+  const rate = (choice: Feedback['rating']) => {
+    const next = rating === choice ? undefined : choice;
+    setRating(next);
+    void save({ rating: next, note });
+  };
+
+  return (
+    <div className="feedback">
+      <div className="feedback-ratings" role="group" aria-label={`What you thought of ${what}`}>
+        <button type="button" className="small" aria-pressed={rating === 'good'} onClick={() => rate('good')}>
+          👍 Good
+        </button>
+        <button type="button" className="small" aria-pressed={rating === 'bad'} onClick={() => rate('bad')}>
+          👎 Not good
+        </button>
+        <span className="feedback-status" aria-live="polite">
+          {saving === 'saving' ? 'Saving…' : saving === 'saved' ? 'Saved' : saving === 'failed' ? "Couldn't save" : ''}
+        </span>
+      </div>
+      <textarea
+        aria-label={`Notes on ${what}`}
+        placeholder={`Notes on ${what}: what worked, what didn't`}
+        rows={2}
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+        onBlur={() => void save({ rating, note })}
+      />
+    </div>
   );
 }
 

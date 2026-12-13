@@ -222,6 +222,13 @@ export type TripSummary = TripStart & {
   speechCostUsd: number;
 };
 
+/** What the listener thought of a story or a trip: a thumbs up or down, and a note. */
+export type Feedback = {
+  rating?: 'good' | 'bad';
+  note?: string;
+  updatedAt: number;
+};
+
 /** A story's speech by an OpenAI voice: every time it was spoken, live or played again. */
 export type StorySpeech = {
   /** Requests for its audio (a story is spoken a few sentences at a time), and how many were kept from before. */
@@ -258,10 +265,12 @@ export type StoredStory = {
   request: Omit<StoryRequest, 'told'>;
   usage?: StoryUsage;
   speech?: StorySpeech;
+  feedback?: Feedback;
 };
 
 /** A past trip, with where it went and all its stories. */
 export type StoredTrip = TripSummary & {
+  feedback?: Feedback;
   trail: LatLon[];
   stories: StoredStory[];
 };
