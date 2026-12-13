@@ -7,6 +7,7 @@ import { swaggerUI } from '@hono/swagger-ui';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
 import type { StoryEvent, StoryRequest } from '../shared/types.ts';
+import { addAndroidRoutes } from './android.ts';
 import { enrich, gatherSurroundings, geocode } from './context.ts';
 import { addPlaygroundRoutes } from './playground.ts';
 import { CapabilitiesSchema, describeIssues, ErrorSchema, SpotSchema, StoryRequestSchema } from './schemas.ts';
@@ -175,6 +176,7 @@ api.openapi(
 // Trying the steps by hand, the spec, and the playground
 
 addPlaygroundRoutes(api);
+addAndroidRoutes(api);
 
 api.doc('/api/openapi.json', {
   openapi: '3.0.0',
