@@ -34,6 +34,7 @@ import {
   tellVersion,
   type VersionedTelling,
 } from './trip-tellers.ts';
+import { placeText } from './spot.ts';
 
 export type PlannedStory = Planned & VersionedTelling;
 
@@ -96,7 +97,9 @@ function inputsFromAddress(): Inputs {
 
 /** Puts the trip, and how it was previewed, in the address: main.tsx reads the trip back. */
 function saveToAddress(inputs: Inputs, settings: Settings) {
-  const query = new URLSearchParams({ from: settings.tripFrom, to: settings.tripTo, mode: settings.tripMode });
+  const query = new URLSearchParams({ mode: settings.tripMode });
+  if (settings.tripFrom) query.set('from', placeText(settings.tripFrom));
+  if (settings.tripTo) query.set('to', placeText(settings.tripTo));
   for (const [key, name] of Object.entries(PARAMETERS)) {
     const value = inputs[key as keyof Inputs];
     if (value !== DEFAULT_INPUTS[key as keyof Inputs]) query.set(name, String(value));

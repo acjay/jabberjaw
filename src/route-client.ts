@@ -4,9 +4,14 @@
  * no route between them.
  */
 import type { Route, TravelMode } from '../shared/types.ts';
-import { findSpot } from './spot.ts';
+import { findSpot, type Place } from './spot.ts';
 
-export async function fetchRoute(from: string, to: string, mode: TravelMode, signal?: AbortSignal): Promise<Route> {
+export async function fetchRoute(
+  from: Place | null,
+  to: Place | null,
+  mode: TravelMode,
+  signal?: AbortSignal,
+): Promise<Route> {
   const start = await findSpot(from);
   const end = await findSpot(to);
   const query = new URLSearchParams({ from: `${start.lat},${start.lon}`, to: `${end.lat},${end.lon}`, mode });
