@@ -11,6 +11,7 @@
  */
 import { useEffect, useState } from 'react';
 import { CircleMarker } from 'react-leaflet';
+import { METERS_PER_MILE } from '../shared/geo.ts';
 import type { Route } from '../shared/types.ts';
 import type { Fix } from './location.ts';
 import { fetchRoute } from './route-client.ts';
@@ -203,7 +204,7 @@ function describeTrip(settings: Settings, route: Route | undefined, problem: str
 
   if (!route) return 'Finding the route…';
 
-  const miles = route.distanceM / 1609.34;
+  const miles = route.distanceM / METERS_PER_MILE;
   const minutes = Math.max(1, Math.round(route.durationS / 60));
   return `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} miles ${route.mode === 'driving' ? 'by car' : 'on foot'}, about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
 }
