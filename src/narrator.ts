@@ -140,6 +140,12 @@ export class Narrator {
     return this.playing;
   }
 
+  /** Roughly how many words are still to be spoken: what's playing now, what's queued, and what's buffered. */
+  get wordsLeft(): number {
+    const texts = [this.current?.text ?? '', ...this.queue.map((chunk) => chunk.text), this.buffer];
+    return texts.join(' ').split(/\s+/).filter(Boolean).length;
+  }
+
   private enqueue(text: string) {
     text = text.trim();
     if (!text) return;
