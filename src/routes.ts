@@ -3,6 +3,7 @@
  * traveling, and the router finds the way between them. `?sim=<id>` opens the app on one.
  */
 import type { TravelMode } from '../shared/types.ts';
+import { pointPlace } from './spot.ts';
 
 export type PresetTrip = {
   id: string;
@@ -50,16 +51,13 @@ export const ROUTES: PresetTrip[] = [
   },
 ];
 
-/** A point as the settings keep it, e.g. "36.60020, -121.89470". */
-export const formatPoint = (lat: number, lon: number) => `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-
 /** The settings that set Test mode to travel a preset trip. */
 export function presetSettings(preset: PresetTrip) {
   return {
     source: 'trip',
     testSource: 'trip',
-    tripFrom: formatPoint(...preset.from),
-    tripTo: formatPoint(...preset.to),
+    tripFrom: pointPlace(...preset.from),
+    tripTo: pointPlace(...preset.to),
     tripMode: preset.mode,
   } as const;
 }
