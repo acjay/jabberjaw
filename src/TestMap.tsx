@@ -68,8 +68,8 @@ type TestMapProps = {
 };
 
 export function TestMap({ settings, onChange, ends, children }: TestMapProps) {
-  const trip = settings.testSource === 'trip';
-  const picked = pointOf(trip ? settings.tripFrom : settings.spot);
+  const isTrip = settings.testSource === 'trip';
+  const picked = pointOf(isTrip ? settings.tripFrom : settings.spot);
   const from = ends?.from ?? pointOf(settings.tripFrom);
   const to = ends?.to ?? pointOf(settings.tripTo);
   const [menuAt, setMenuAt] = useState<LatLng>();
@@ -109,11 +109,11 @@ export function TestMap({ settings, onChange, ends, children }: TestMapProps) {
         />
         <OpenMenuOnClick onClick={setMenuAt} />
         <FlyTo target={found} />
-        {!trip && picked && (
+        {!isTrip && picked && (
           <Marker position={latLng(picked.lat, picked.lon)} icon={spotIcon(settings)} interactive={false} />
         )}
-        {trip && from && <Marker position={latLng(from.lat, from.lon)} icon={endIcon('A')} interactive={false} />}
-        {trip && to && <Marker position={latLng(to.lat, to.lon)} icon={endIcon('B')} interactive={false} />}
+        {isTrip && from && <Marker position={latLng(from.lat, from.lon)} icon={endIcon('A')} interactive={false} />}
+        {isTrip && to && <Marker position={latLng(to.lat, to.lon)} icon={endIcon('B')} interactive={false} />}
         {children}
         {menuAt && (
           <Popup
@@ -127,7 +127,7 @@ export function TestMap({ settings, onChange, ends, children }: TestMapProps) {
               remove: () => setMenuAt(undefined),
             }}
           >
-            {trip ? (
+            {isTrip ? (
               <div className="pick-menu">
                 <button type="button" onClick={() => pickEnd(menuAt, 'tripFrom')}>
                   Start here
@@ -154,7 +154,7 @@ export function TestMap({ settings, onChange, ends, children }: TestMapProps) {
           </Popup>
         )}
       </MapContainer>
-      {!trip && <p className="spot-summary">{describeSpot(settings)}</p>}
+      {!isTrip && <p className="spot-summary">{describeSpot(settings)}</p>}
     </div>
   );
 }
@@ -170,18 +170,18 @@ function PickMenu({
   onStep: () => void;
 }) {
   const [speed, setSpeed] = useState<SpotSpeed>();
-  const [driving, setDriving] = useState(false);
+  const [isDriving, setIsDriving] = useState(false);
 
   // Only when the step changes, not on every redraw.
-  useEffect(onStep, [driving, speed]);
+  useEffect(onStep, [isDriving, speed]);
 
-  if (!driving) {
+  if (!isDriving) {
     return (
       <div className="pick-menu">
         <button type="button" onClick={onWalk}>
           Walk here
         </button>
-        <button type="button" onClick={() => setDriving(true)}>
+        <button type="button" onClick={() => setIsDriving(true)}>
           Drive here
         </button>
       </div>
