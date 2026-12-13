@@ -1,12 +1,20 @@
 import Anthropic, { AuthenticationError } from '@anthropic-ai/sdk';
 import { env } from 'cloudflare:workers';
-import type { Candidate, StoryEvent, StoryRequest } from '../shared/types.ts';
+import { type Effort, storyModel } from '../shared/models.ts';
+import type { Candidate, StoryEvent, StoryRequest, StoryUsage } from '../shared/types.ts';
 import type { Place } from './context.ts';
 import { describeKey } from './keys.ts';
 import { buildStoryPrompt, SYSTEM_PROMPT } from './prompts.ts';
+import { logStory, readUsage } from './usage.ts';
+
+/** The model and effort the deployment tells stories with, unless a request asks for others. */
+export function defaultStoryConfig(): { model: string; effort: Effort } {
+  return { model: env.JABBERJAW_MODEL, effort: env.JABBERJAW_EFFORT as Effort };
+}
 
 /**
- * The entry point: streams a story from Claude, as one "title" event and then "text" deltas.
+ * The entry point: streams a story from Claude, as one "title" event, "text" deltas, and a
+ * "usage" event saying what it took and cost.
  * The model is asked to start with "TITLE: ..."; we peel that line off as it arrives. Throws if
  * the Worker has no key, or Claude turns it down, saying what the Worker's key looks like.
  */
@@ -16,21 +24,51 @@ export async function* tellStory(
   subject: Candidate,
   signal: AbortSignal,
 ): AsyncGenerator<StoryEvent> {
+  // Passes the story through, and logs a record of it once it's told, for analysis.
+  let title = '';
+  let text = '';
+  let usage: StoryUsage | undefined;
+  for await (const event of streamStory(req, place, subject, signal)) {
+    if (event.type === 'title') title = event.title;
+    else if (event.type === 'text') text += event.delta;
+    else if (event.type === 'usage') usage = event.usage;
+    yield event;
+  }
+
+  if (usage) logStory(req, subject, { title, words: text.split(/\s+/).filter(Boolean).length }, usage);
+}
+
+/** Asks Claude for the story, and streams it in as events. */
+async function* streamStory(
+  req: StoryRequest,
+  place: Place,
+  subject: Candidate,
+  signal: AbortSignal,
+): AsyncGenerator<StoryEvent> {
+  const startedAt = Date.now();
+  let firstTextAt: number | undefined;
   const apiKey = env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey) throw new Error(`The Worker's ANTHROPIC_API_KEY ${describeKey(env.ANTHROPIC_API_KEY)}.`);
 
   const client = new Anthropic({ apiKey });
   const prompt = buildStoryPrompt(req, place, subject);
 
+  const defaults = defaultStoryConfig();
+  const model = req.model ?? defaults.model;
+  const effort = req.effort ?? defaults.effort;
+
+  // Claude's Messages API, streamed (https://platform.claude.com/docs/en/api/messages): the story,
+  // as it's written. Low effort keeps the time to the first spoken sentence short.
   const stream = client.beta.messages.stream(
     {
-      model: env.JABBERJAW_MODEL,
+      model,
       max_tokens: 8000,
-      // Low effort keeps the time to the first spoken sentence short; raise it if stories feel thin.
-      output_config: { effort: env.JABBERJAW_EFFORT as 'low' | 'medium' | 'high' },
-      // If a safety classifier declines, the API retries on a fallback model in the same call.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      output_config: { effort },
+      // If a safety classifier declines, the API retries on a fallback model in the same call,
+      // where the model offers that.
+      ...(storyModel(model)?.fallbacks === false
+        ? {}
+        : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: prompt }],
     },
@@ -44,6 +82,8 @@ export async function* tellStory(
   try {
     for await (const event of stream) {
       if (event.type !== 'content_block_delta' || event.delta.type !== 'text_delta') continue;
+
+      firstTextAt ??= Date.now();
 
       if (titleDone) {
         yield { type: 'text', delta: event.delta.text };
@@ -77,6 +117,12 @@ export async function* tellStory(
   }
 
   const final = await stream.finalMessage();
+  const timing = {
+    msToFirstText: firstTextAt === undefined ? undefined : firstTextAt - startedAt,
+    msTotal: Date.now() - startedAt,
+  };
+  yield { type: 'usage', usage: readUsage(final, { model, effort }, timing) };
+
   if (final.stop_reason === 'refusal') {
     yield { type: 'error', message: 'The model declined to tell this story.' };
     return;
@@ -87,6 +133,5 @@ export async function* tellStory(
     yield { type: 'text', delta: head.trim() };
   }
 
-  console.log(`[story] ${subject.name}: ${final.usage.input_tokens} in / ${final.usage.output_tokens} out`);
   yield { type: 'done' };
 }

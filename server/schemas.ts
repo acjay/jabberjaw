@@ -6,6 +6,7 @@
  */
 import { z } from '@hono/zod-openapi';
 import type { LatLon } from '../shared/geo.ts';
+import { EFFORTS, STORY_MODEL_IDS } from '../shared/models.ts';
 import type { Candidate, Capabilities, Route, ScoredCandidate, Spot, StoryRequest, Told } from '../shared/types.ts';
 
 /** Wikipedia's geosearch goes no farther. */
@@ -47,6 +48,14 @@ export const Mode = z
 export const Length = z
   .enum(['short', 'medium', 'long'], { message: 'Use short, medium or long.' })
   .openapi({ description: 'How long a story to ask for.' });
+
+export const StoryModel = z
+  .enum(STORY_MODEL_IDS, { message: `Use one of ${STORY_MODEL_IDS.join(', ')}.` })
+  .openapi({ description: "Which Claude model tells the story. Defaults to the deployment's." });
+
+export const StoryEffort = z.enum(EFFORTS, { message: `Use one of ${EFFORTS.join(', ')}.` }).openapi({
+  description: "How hard the model thinks: more costs more and starts later. Defaults to the deployment's.",
+});
 
 /** Subject ids, comma-separated, as if each had already been told once. */
 export const ToldIds = z
@@ -107,6 +116,14 @@ export const PlaceSchema = z
 
 export const CapabilitiesSchema = z
   .object({
+    story: z.object({
+      models: z
+        .array(z.object({ id: z.string(), label: z.string() }))
+        .openapi({ description: 'Models to choose from.' }),
+      efforts: z.array(StoryEffort),
+      defaultModel: z.string(),
+      defaultEffort: StoryEffort,
+    }),
     voice: z.object({
       server: z.boolean().openapi({ description: 'Whether it can speak in OpenAI voices: only with an OpenAI key.' }),
       serverVoices: z.array(z.string()).openapi({ description: 'The OpenAI voices offered.' }),
@@ -152,6 +169,8 @@ export const StoryRequestSchema = z
     styleNotes: z.string().optional(),
     told: z.array(ToldSchema),
     subjectId: z.string().optional(),
+    model: StoryModel.optional(),
+    effort: StoryEffort.optional(),
   })
   .openapi('StoryRequest', {
     example: {

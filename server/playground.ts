@@ -6,7 +6,8 @@
 import { createRoute, type OpenAPIHono, z } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
 import type { LatLon } from '../shared/geo.ts';
-import type { Candidate, ScoredCandidate, StoryRequest, TravelMode } from '../shared/types.ts';
+import { describeConfig } from '../shared/models.ts';
+import type { Candidate, ScoredCandidate, StoryRequest, StoryUsage, TravelMode } from '../shared/types.ts';
 import { enrich, gatherSurroundings, type Place } from './context.ts';
 import { buildStoryPrompt, SYSTEM_PROMPT } from './prompts.ts';
 import {
@@ -19,6 +20,8 @@ import {
   PlaceSchema,
   Radius,
   ScoredCandidateSchema,
+  StoryEffort,
+  StoryModel,
   ToldIds,
 } from './schemas.ts';
 import { scoreCandidates, TUNING } from './select.ts';
@@ -161,6 +164,8 @@ const StoryQuery = TravelerQuery.extend({
   id: z.string().optional().openapi({ description: 'A candidate id. Defaults to the top-scoring one.' }),
   length: Length.default('medium'),
   style: z.string().optional().openapi({ description: 'Style notes, as the listener would give them.' }),
+  model: StoryModel.optional(),
+  effort: StoryEffort.optional(),
 });
 
 type StoryInputs = z.infer<typeof StoryQuery>;
@@ -186,7 +191,7 @@ const storyRoute = createRoute({
   description:
     'Asks Claude, as the app would, for a story about the top-scoring subject or the one given as `id`, and ' +
     'streams it as plain text as it is written. Takes the same inputs as the prompt. Unlike the other steps, ' +
-    'it costs a call to Claude. To hear it spoken as it is written, open the same inputs at `/listen`, e.g. ' +
+    'it costs a call to Claude, and its last line says how much. `model` and `effort` choose how it is told. To hear it spoken as it is written, open the same inputs at `/listen`, e.g. ' +
     '[/listen?at=36.3715,-121.9018&heading=180&length=short](/listen?at=36.3715,-121.9018&heading=180&length=short).',
   request: { query: StoryQuery },
   responses: {
@@ -377,6 +382,8 @@ async function chooseSubject(query: StoryInputs) {
     length: query.length,
     styleNotes: query.style,
     told: query.told ?? [],
+    model: query.model,
+    effort: query.effort,
   };
 
   return { place, chosen, subject, request };
@@ -404,6 +411,7 @@ function storyText(
   return new ReadableStream<Uint8Array>({
     async start(controller) {
       const write = (line: string) => controller.enqueue(encoder.encode(line));
+      let usage: StoryUsage | undefined;
       write(describeChoice(chosen, subject) + '\n\n');
 
       try {
@@ -411,9 +419,11 @@ function storyText(
           if (event.type === 'title') write(`━━━━ ${event.title} ━━━━\n\n`);
           else if (event.type === 'text') write(event.delta);
           else if (event.type === 'error') write(`\n\n[${event.message}]`);
+          else if (event.type === 'usage') usage = event.usage;
         }
 
         write('\n');
+        if (usage) write(`\n${describeUsage(usage)}\n`);
       } catch (error) {
         if (abort.signal.aborted) return;
 
@@ -427,6 +437,13 @@ function storyText(
       abort.abort();
     },
   });
+}
+
+/** What a story took, as the last line of the playground's story, e.g. "[Cost: Opus 5.5, low effort: …]". */
+export function describeUsage(usage: StoryUsage): string {
+  const served = usage.servedBy !== usage.model ? `, answered by ${usage.servedBy}` : '';
+  const cost = usage.costUsd === undefined ? 'cost unknown' : `about $${usage.costUsd.toFixed(4)}`;
+  return `[Cost: ${describeConfig(usage)}${served}: ${usage.inputTokens} tokens in, ${usage.outputTokens} out, ${cost}]`;
 }
 
 /** The prompt or story for this candidate, with the same traveler as the current URL. */
