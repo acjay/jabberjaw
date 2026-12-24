@@ -1,9 +1,16 @@
 /** What the app remembers between visits, in localStorage: the settings and the stories told. */
-import type { StoryLength, Told } from '../shared/types.ts';
+import { z } from 'zod';
+import type { StoryLength, Told, TravelMode } from '../shared/types.ts';
+import { presetSettings, ROUTES } from './routes.ts';
+import { placeFromText, type Place } from './spot.ts';
 import type { Engine } from './voice.ts';
 
 /** How fast a driver at a test spot is going: through town, or on the highway. */
 export type SpotSpeed = 'city' | 'highway';
+
+/** The directions Test mode's map offers a driver, in degrees clockwise from north. */
+export const COMPASS_HEADINGS = [0, 45, 90, 135, 180, 225, 270, 315] as const;
+export type CompassHeading = (typeof COMPASS_HEADINGS)[number];
 
 /** Everything in the settings panel. */
 export type Settings = {
@@ -21,23 +28,33 @@ export type Settings = {
   waitForMovement: boolean;
   styleNotes: string;
 
-  /** Where the trip's location comes from: "gps" (Live), or "spot" or a simulated route id (Test). */
-  source: string;
+  /** Where the trip's location comes from: "gps" (Live), or "spot" or "trip" (Test). */
+  source: TestSource | 'gps';
 
-  /** The Test source to go back to when switching from Live: "spot" or a simulated route id. */
-  testSource: string;
+  /** The Test source to go back to when switching from Live. */
+  testSource: TestSource;
+
+  /** How many times faster than real time a Test trip travels its route. */
   simSpeedup: number;
 
-  /** For the "spot" source: a place's name, or coordinates. */
-  spot: string;
+  /** For the "spot" source: where, or null until one is picked. */
+  spot: Place | null;
 
-  /** For the "spot" source: degrees from north the traveler is facing, or '' for no direction. */
-  spotHeading: string;
+  /** For the "spot" source: which way a driver is heading, or null for no direction. */
+  spotHeading: CompassHeading | null;
 
   /** For the "spot" source: walking or driving there, and if driving, how fast. */
   spotMode: 'walking' | 'driving';
   spotSpeed: SpotSpeed;
+
+  /** For the "trip" source: where it starts and ends, each null until picked, and how it's traveled. */
+  tripFrom: Place | null;
+  tripTo: Place | null;
+  tripMode: TravelMode;
 };
+
+/** Test mode's two ways to try the app: at one spot, or along a trip from one place to another. */
+export type TestSource = 'spot' | 'trip';
 
 const DEFAULTS: Settings = {
   length: 'medium',
@@ -51,25 +68,85 @@ const DEFAULTS: Settings = {
   source: 'gps',
   testSource: 'spot',
   simSpeedup: 1,
-  spot: '',
-  spotHeading: '',
+  spot: null,
+  spotHeading: null,
   spotMode: 'driving',
   spotSpeed: 'highway',
+  tripFrom: null,
+  tripTo: null,
+  tripMode: 'driving',
 };
+
+/** A saved place. Before places were structured, they were saved as text, or '' for none. */
+const SavedPlace = z.preprocess(
+  (value) => (typeof value === 'string' ? (placeFromText(value) ?? null) : value),
+  z
+    .discriminatedUnion('kind', [
+      z.object({ kind: z.literal('point'), lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) }),
+      z.object({ kind: z.literal('named'), name: z.string().trim().min(1) }),
+    ])
+    .nullable(),
+);
+
+/** A saved heading. Before headings were structured, they were saved as text, or '' for none. */
+const SavedHeading = z.preprocess(
+  (value) => (value === '' ? null : typeof value === 'string' ? Number(value) : value),
+  z.union(COMPASS_HEADINGS.map((heading) => z.literal(heading))).nullable(),
+);
+
+/**
+ * The saved settings, each checked on its own: one that's missing or can't be read takes its
+ * default, and the rest are kept. Test sources are left to `migrate`, which reads the old ones.
+ */
+const SavedSettings = z.object({
+  length: z.enum(['short', 'medium', 'long']).catch(DEFAULTS.length),
+  mode: z.enum(['auto', 'driving', 'walking']).catch(DEFAULTS.mode),
+  engine: z.enum(['browser', 'server']).catch(DEFAULTS.engine),
+  browserVoice: z.string().optional().catch(undefined),
+  serverVoice: z.string().catch(DEFAULTS.serverVoice),
+  rate: z.number().positive().catch(DEFAULTS.rate),
+  gap: z.number().nonnegative().catch(DEFAULTS.gap),
+  waitForMovement: z.boolean().catch(DEFAULTS.waitForMovement),
+  styleNotes: z.string().catch(DEFAULTS.styleNotes),
+  simSpeedup: z.number().positive().catch(DEFAULTS.simSpeedup),
+  spot: SavedPlace.catch(DEFAULTS.spot),
+  spotHeading: SavedHeading.catch(DEFAULTS.spotHeading),
+  spotMode: z.enum(['walking', 'driving']).catch(DEFAULTS.spotMode),
+  spotSpeed: z.enum(['city', 'highway']).catch(DEFAULTS.spotSpeed),
+  tripFrom: SavedPlace.catch(DEFAULTS.tripFrom),
+  tripTo: SavedPlace.catch(DEFAULTS.tripTo),
+  tripMode: z.enum(['driving', 'walking']).catch(DEFAULTS.tripMode),
+}) satisfies z.ZodType<Omit<Settings, 'source' | 'testSource'>>;
 
 const KEY = { settings: 'jj.settings', history: 'jj.history', welcomed: 'jj.welcomed' };
 
 /** The saved settings, with defaults for anything never set (or unreadable). */
 export function loadSettings(): Settings {
   try {
-    const saved: Partial<Settings> = JSON.parse(localStorage.getItem(KEY.settings) ?? '{}');
-
-    // Saved before there was a Live/Test switch: a test source saved then is the one to go back to.
-    const testSource = saved.testSource ?? (saved.source && saved.source !== 'gps' ? saved.source : undefined);
-    return { ...DEFAULTS, ...saved, ...(testSource ? { testSource } : {}) };
+    const saved: Partial<Record<keyof Settings, unknown>> = JSON.parse(localStorage.getItem(KEY.settings) ?? '{}');
+    return migrate({ ...DEFAULTS, ...SavedSettings.parse(saved ?? {}) }, saved ?? {});
   } catch {
     return { ...DEFAULTS };
   }
+}
+
+/**
+ * Settings saved by earlier versions, brought up to date:
+ *   - Before the Live/Test switch, a test source was saved only as the source.
+ *   - Before trips were picked on the map, Test mode traveled fixed routes, saved by id: each is
+ *     now a preset trip.
+ */
+export function migrate(settings: Settings, saved: Partial<Record<keyof Settings, unknown>>): Settings {
+  const oldTestSource = saved.testSource ?? (saved.source !== 'gps' ? saved.source : undefined);
+  const preset = ROUTES.find((route) => route.id === oldTestSource);
+  if (preset) {
+    const trip = presetSettings(preset);
+    return { ...settings, ...trip, source: saved.source === 'gps' ? 'gps' : 'trip' };
+  }
+
+  const testSource = oldTestSource === 'trip' ? 'trip' : 'spot';
+  const source = saved.source === 'trip' || saved.source === 'spot' ? saved.source : 'gps';
+  return { ...settings, testSource, source: saved.source === undefined ? settings.source : source };
 }
 
 /** Save every setting. */
