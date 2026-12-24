@@ -164,8 +164,8 @@ and geo math used by both. The app's page is React (`src/App.tsx`), drawing the 
 ## Known limitations
 
 - **Keep the screen on.** The app holds a wake lock, but mobile browsers suspend pages when the
-  phone locks, and the device voice stops with them. A native app (or at least the OpenAI voice
-  plus a media session) is the long-term fix.
+  phone locks, and the device voice stops with them. On Android, the native app in `android/`
+  keeps telling stories with the phone locked (see `android/README.md`).
 - **Free public data sources.** Nominatim and Wikipedia are free but have usage policies
   (Nominatim allows about one request per second). That's fine for a prototype with a handful of
   users, not for a launch.
