@@ -22,6 +22,7 @@ Keep the header when editing such a document. Don't add it to documents a person
 - **Say what was verified, and how,** under a `## Verification` heading: the commands run, what was compared, and what each check found. Say plainly what wasn't verified, e.g. a browser that couldn't be tested here.
 - **Keep the description current.** When a later commit changes what the pull request does, update the description to match. Replace screenshots that no longer match what the pull request does, or say plainly which ones show an earlier state.
 - **Before a follow-up, check what actually merged.** A pull request can merge before its last commits are pushed. Compare `git log origin/<default>..origin/<branch>`. If commits were left behind, cherry-pick them onto a new branch from the default branch and open a follow-up pull request that says so.
+- **The user merges pull requests.** Don't merge one, and don't ask whether to: once it's ready, say so and move on. Merge only if the user asks you to.
 - **Leave shared workflow syncs to the user.** Pull requests from the `devops-sync` branch bring in changes to this workflow. Never merge one, or commit to its branch, unless the user asks: their review is what keeps a change to devops from reaching the project unseen.
 
 ## Review comments
@@ -34,7 +35,7 @@ Keep the header when editing such a document. Don't add it to documents a person
 ## Hosting
 
 - **Projects host on Cloudflare Workers by default:** production from the default branch, and a preview build at its own URL for every other branch.
-- **The setup** is in the `new-project` skill, and each project's `docs/hosting.md`.
+- **The setup** is in devops's [`new-project` playbook](https://github.com/acjay/devops/blob/main/new-project/SKILL.md), and each project's `docs/hosting.md`.
 - **Change the host's configuration** (`wrangler.jsonc`) in a pull request like any other change. Its preview build is the test.
 - **Secrets** (API keys, tokens) live in the host's settings, and locally in a file git ignores, e.g. `.dev.vars`. Never in the repository. List the ones the project needs in an example file, e.g. `.dev.vars.example`.
 
@@ -161,7 +162,7 @@ The same comment, written for a newcomer:
 - **Give a pattern that does real work examples,** with `withExamples` (also in `src/regex.ts`), right where it's defined: what it matches, with what each group captures, and what it rejects.
   - `tests/regex-examples.test.ts` finds every pattern with examples and checks them all, so the examples can't drift from the pattern.
   - Tiny, obvious patterns (`/\s+/`, `/-/g`) don't need examples.
-- **A project without these helpers** adds them from the `new-project` skill's templates (`templates/code/`).
+- **A project without these helpers** adds them from devops's `new-project` templates ([`new-project/templates/code/`](https://github.com/acjay/devops/tree/main/new-project/templates/code)).
 - **In another language,** follow the same rules in its own way: named groups, and examples checked by a test.
 
 ### Changing code
