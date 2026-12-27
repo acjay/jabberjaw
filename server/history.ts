@@ -6,6 +6,7 @@
  * - The server keeps each story it tells for a trip with `saveStory`: what was asked for, the prompt,
  *   the text, and what it took and cost. That includes stories asked for ahead of time and then
  *   dropped, which cost all the same.
+ * - `recordSpeech` notes each time an OpenAI voice spoke part of a story, and what it cost.
  * - `listTrips` and `getTrip` read them back.
  *
  * The Worker makes its own tables, the first time it needs them, so a new database needs no setup.
@@ -19,6 +20,7 @@ import type {
   StoredStory,
   StoredTrip,
   StoryRequest,
+  StorySpeech,
   StoryUsage,
   TripStart,
   TripSummary,
@@ -66,6 +68,18 @@ const SCHEMA = [
     cost_usd REAL
   )`,
   `CREATE INDEX IF NOT EXISTS stories_by_trip ON stories (trip_id, created_at)`,
+
+  // Each request for a story's audio: a story is spoken a few sentences at a time.
+  `CREATE TABLE IF NOT EXISTS speech (
+    story_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    characters INTEGER NOT NULL,
+    cached INTEGER NOT NULL,
+    voice TEXT NOT NULL,
+    model TEXT NOT NULL,
+    cost_usd REAL NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS speech_by_story ON speech (story_id)`,
 ];
 
 let schemaReady: Promise<unknown> | undefined;
@@ -163,37 +177,76 @@ export async function saveStory(story: {
     .run();
 }
 
+/** Notes that part of a story was spoken, and what it cost: nothing when the audio was kept from before. */
+export async function recordSpeech(speech: {
+  storyId: string;
+  characters: number;
+  cached: boolean;
+  voice: string;
+  model: string;
+  costUsd: number;
+}) {
+  const db = await ready();
+  await db
+    .prepare(
+      `INSERT INTO speech (story_id, created_at, characters, cached, voice, model, cost_usd)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      speech.storyId,
+      Date.now(),
+      speech.characters,
+      speech.cached ? 1 : 0,
+      speech.voice,
+      speech.model,
+      speech.cached ? 0 : speech.costUsd,
+    )
+    .run();
+}
+
 /** The latest trips, newest first, with how many stories each told and what all its stories cost. */
 export async function listTrips(limit = 100): Promise<TripSummary[]> {
   const db = await ready();
   const { results } = await db
     .prepare(
       `SELECT trips.*, COUNT(CASE WHEN stories.played = 1 THEN 1 END) AS story_count,
-              COALESCE(SUM(stories.cost_usd), 0) AS cost_usd
+              COALESCE(SUM(stories.cost_usd), 0) AS cost_usd,
+              COALESCE(SUM(spoken.cost_usd), 0) AS speech_cost_usd
        FROM trips LEFT JOIN stories ON stories.trip_id = trips.id
+       LEFT JOIN (SELECT story_id, SUM(cost_usd) AS cost_usd FROM speech GROUP BY story_id) AS spoken
+         ON spoken.story_id = stories.id
        GROUP BY trips.id ORDER BY trips.started_at DESC LIMIT ?`,
     )
     .bind(limit)
-    .all<TripRow & { story_count: number; cost_usd: number }>();
+    .all<TripRow & SummaryTotals>();
   return results.map(readSummary);
 }
 
 /** A trip, with its trail and every story asked for on it, in the order they were asked for. */
 export async function getTrip(id: string): Promise<StoredTrip | undefined> {
   const db = await ready();
-  const [trips, stories] = await db.batch([
+  const [trips, stories, speech] = await db.batch([
     db.prepare('SELECT * FROM trips WHERE id = ?').bind(id),
     db.prepare('SELECT * FROM stories WHERE trip_id = ? ORDER BY created_at').bind(id),
+    db
+      .prepare(
+        `SELECT story_id, COUNT(*) AS requests, SUM(cached) AS cached_requests, SUM(characters) AS characters,
+                SUM(cost_usd) AS cost_usd
+         FROM speech WHERE story_id IN (SELECT id FROM stories WHERE trip_id = ?) GROUP BY story_id`,
+      )
+      .bind(id),
   ]);
   const trip = (trips.results as TripRow[])[0];
   if (!trip) return undefined;
 
-  const told = (stories.results as StoryRow[]).map(readStory);
+  const spoken = new Map((speech.results as SpeechRow[]).map((row) => [row.story_id, readSpeech(row)]));
+  const told = (stories.results as StoryRow[]).map((row) => ({ ...readStory(row), speech: spoken.get(row.id) }));
   return {
     ...readSummary({
       ...trip,
       story_count: told.filter((story) => story.played).length,
       cost_usd: told.reduce((sum, story) => sum + (story.usage?.costUsd ?? 0), 0),
+      speech_cost_usd: told.reduce((sum, story) => sum + (story.speech?.costUsd ?? 0), 0),
     }),
     trail: JSON.parse(trip.trail),
     stories: told,
@@ -232,7 +285,20 @@ type StoryRow = {
   usage: string | null;
 };
 
-function readSummary(row: TripRow & { story_count: number; cost_usd: number }): TripSummary {
+type SummaryTotals = { story_count: number; cost_usd: number; speech_cost_usd: number };
+
+type SpeechRow = { story_id: string; requests: number; cached_requests: number; characters: number; cost_usd: number };
+
+function readSpeech(row: SpeechRow): StorySpeech {
+  return {
+    requests: row.requests,
+    cachedRequests: row.cached_requests,
+    characters: row.characters,
+    costUsd: row.cost_usd,
+  };
+}
+
+function readSummary(row: TripRow & SummaryTotals): TripSummary {
   return {
     id: row.id,
     startedAt: row.started_at,
@@ -242,6 +308,7 @@ function readSummary(row: TripRow & { story_count: number; cost_usd: number }): 
     label: row.label,
     storyCount: row.story_count,
     costUsd: row.cost_usd,
+    speechCostUsd: row.speech_cost_usd,
   };
 }
 
