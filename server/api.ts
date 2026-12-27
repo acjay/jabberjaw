@@ -6,15 +6,27 @@
 import { swaggerUI } from '@hono/swagger-ui';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
-import type { StoryEvent, StoryRequest } from '../shared/types.ts';
+import type { StoredTrip, StoryEvent, StoryRequest } from '../shared/types.ts';
 import { enrich, gatherSurroundings, geocode } from './context.ts';
 import { findArea } from './area.ts';
-import { getTrip, historyAvailable, listTrips, recordSpeech, startTrip, updateTrip } from './history.ts';
+import { tripsAsMarkdown } from './export.ts';
+import {
+  getTrip,
+  getTrips,
+  historyAvailable,
+  listTrips,
+  recordSpeech,
+  saveFeedback,
+  startTrip,
+  updateTrip,
+} from './history.ts';
 import { addPlaygroundRoutes } from './playground.ts';
 import { findRoute } from './route.ts';
 import {
   Id,
   StoredTripSchema,
+  FeedbackInputSchema,
+  FeedbackSchema,
   TripStartSchema,
   TripSummarySchema,
   TripUpdateSchema,
@@ -255,6 +267,100 @@ api.openapi(
     if (!trip) return context.json({ error: 'No such trip.', help: HELP }, 404);
 
     return context.json(trip, 200);
+  },
+);
+
+for (const kind of ['story', 'trip'] as const) {
+  api.openapi(
+    createRoute({
+      method: 'put',
+      path: kind === 'story' ? '/api/stories/{id}/feedback' : '/api/trips/{id}/feedback',
+      tags: [TAG],
+      summary: `What you thought of a ${kind}`,
+      description: 'A thumbs up or down, and a note. Replaces what was said before: a missing field is cleared.',
+      request: {
+        params: z.object({ id: Id }),
+        body: { required: true, content: { 'application/json': { schema: FeedbackInputSchema } } },
+      },
+      responses: {
+        200: { description: 'Kept', content: { 'application/json': { schema: FeedbackSchema } } },
+        400: { description: 'Not valid feedback', content: { 'application/json': { schema: ErrorSchema } } },
+        404: { description: `No such ${kind}`, content: { 'application/json': { schema: ErrorSchema } } },
+        503: Unavailable,
+      },
+    }),
+    async (context) => {
+      if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+
+      const saved = await saveFeedback(kind, context.req.valid('param').id, context.req.valid('json'));
+      if (!saved) return context.json({ error: `No such ${kind}.`, help: HELP }, 404);
+
+      return context.json(saved, 200);
+    },
+  );
+}
+
+const ExportFormat = z.object({
+  format: z
+    .enum(['json', 'markdown'])
+    .default('json')
+    .openapi({ description: 'JSON, everything as kept; or Markdown, to read or paste into a conversation.' }),
+});
+
+/** An export, as a file to download. */
+function download(trips: StoredTrip[], format: 'json' | 'markdown', name: string): Response {
+  const markdown = format === 'markdown';
+  return new Response(markdown ? tripsAsMarkdown(trips) : JSON.stringify(trips, null, 2), {
+    headers: {
+      'Content-Type': markdown ? 'text/markdown; charset=utf-8' : 'application/json',
+      'Content-Disposition': `attachment; filename="${name}.${markdown ? 'md' : 'json'}"`,
+    },
+  });
+}
+
+api.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/trips/{id}/export',
+    tags: [TAG],
+    summary: 'A past trip, as a file to download',
+    description: 'Everything kept about the trip and its stories, with your feedback.',
+    request: { params: z.object({ id: Id }), query: ExportFormat },
+    responses: {
+      200: { description: 'The trip, as JSON (an array of one trip) or Markdown' },
+      404: { description: 'No such trip', content: { 'application/json': { schema: ErrorSchema } } },
+      503: Unavailable,
+    },
+  }),
+  async (context) => {
+    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+
+    const { id } = context.req.valid('param');
+    const trip = await getTrip(id);
+    if (!trip) return context.json({ error: 'No such trip.', help: HELP }, 404);
+
+    return download([trip], context.req.valid('query').format, `jabberjaw-trip-${id.slice(0, 8)}`);
+  },
+);
+
+api.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/export',
+    tags: [TAG],
+    summary: 'Every past trip, as a file to download',
+    description: 'The latest 500 trips in full, newest first, with your feedback.',
+    request: { query: ExportFormat },
+    responses: {
+      200: { description: 'The trips, as JSON or Markdown' },
+      503: Unavailable,
+    },
+  }),
+  async (context) => {
+    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+
+    const day = new Date().toISOString().slice(0, 10);
+    return download(await getTrips(), context.req.valid('query').format, `jabberjaw-trips-${day}`);
   },
 );
 

@@ -7,7 +7,8 @@
  *   the text, and what it took and cost. That includes stories asked for ahead of time and then
  *   dropped, which cost all the same.
  * - `recordSpeech` notes each time an OpenAI voice spoke part of a story, and what it cost.
- * - `listTrips` and `getTrip` read them back.
+ * - `saveFeedback` keeps what the listener thought of a story or a trip.
+ * - `listTrips` and `getTrip` read them back, and `getTrips` all of them in full, for export.
  *
  * The Worker makes its own tables, the first time it needs them, so a new database needs no setup.
  * Without the binding, `historyAvailable()` is false and the rest isn't called. Each throws when the
@@ -21,6 +22,7 @@ import type {
   StoredTrip,
   StoryRequest,
   StorySpeech,
+  Feedback,
   StoryUsage,
   TripStart,
   TripSummary,
@@ -80,6 +82,16 @@ const SCHEMA = [
     cost_usd REAL NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS speech_by_story ON speech (story_id)`,
+
+  // What the listener thought of a story or a trip (kind 'story' or 'trip').
+  `CREATE TABLE IF NOT EXISTS feedback (
+    kind TEXT NOT NULL,
+    id TEXT NOT NULL,
+    rating TEXT,
+    note TEXT,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (kind, id)
+  )`,
 ];
 
 let schemaReady: Promise<unknown> | undefined;
@@ -204,6 +216,33 @@ export async function recordSpeech(speech: {
     .run();
 }
 
+/**
+ * Keeps what the listener thought of a story or a trip, replacing what they said before. Returns
+ * what was kept, or undefined when there's no such story or trip.
+ */
+export async function saveFeedback(
+  kind: 'story' | 'trip',
+  id: string,
+  feedback: Omit<Feedback, 'updatedAt'>,
+): Promise<Feedback | undefined> {
+  const db = await ready();
+  const exists = await db
+    .prepare(`SELECT 1 FROM ${kind === 'story' ? 'stories' : 'trips'} WHERE id = ?`)
+    .bind(id)
+    .first();
+  if (!exists) return undefined;
+
+  const saved: Feedback = { rating: feedback.rating, note: feedback.note?.trim() || undefined, updatedAt: Date.now() };
+  await db
+    .prepare(
+      `INSERT INTO feedback (kind, id, rating, note, updated_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (kind, id) DO UPDATE SET rating = excluded.rating, note = excluded.note, updated_at = excluded.updated_at`,
+    )
+    .bind(kind, id, saved.rating ?? null, saved.note ?? null, saved.updatedAt)
+    .run();
+  return saved;
+}
+
 /** The latest trips, newest first, with how many stories each told and what all its stories cost. */
 export async function listTrips(limit = 100): Promise<TripSummary[]> {
   const db = await ready();
@@ -225,7 +264,7 @@ export async function listTrips(limit = 100): Promise<TripSummary[]> {
 /** A trip, with its trail and every story asked for on it, in the order they were asked for. */
 export async function getTrip(id: string): Promise<StoredTrip | undefined> {
   const db = await ready();
-  const [trips, stories, speech] = await db.batch([
+  const [trips, stories, speech, feedback] = await db.batch([
     db.prepare('SELECT * FROM trips WHERE id = ?').bind(id),
     db.prepare('SELECT * FROM stories WHERE trip_id = ? ORDER BY created_at').bind(id),
     db
@@ -235,12 +274,25 @@ export async function getTrip(id: string): Promise<StoredTrip | undefined> {
          FROM speech WHERE story_id IN (SELECT id FROM stories WHERE trip_id = ?) GROUP BY story_id`,
       )
       .bind(id),
+    db
+      .prepare(
+        `SELECT * FROM feedback WHERE (kind = 'trip' AND id = ?)
+           OR (kind = 'story' AND id IN (SELECT id FROM stories WHERE trip_id = ?))`,
+      )
+      .bind(id, id),
   ]);
   const trip = (trips.results as TripRow[])[0];
   if (!trip) return undefined;
 
   const spoken = new Map((speech.results as SpeechRow[]).map((row) => [row.story_id, readSpeech(row)]));
-  const told = (stories.results as StoryRow[]).map((row) => ({ ...readStory(row), speech: spoken.get(row.id) }));
+  const thoughts = new Map(
+    (feedback.results as FeedbackRow[]).map((row) => [`${row.kind}:${row.id}`, readFeedback(row)]),
+  );
+  const told = (stories.results as StoryRow[]).map((row) => ({
+    ...readStory(row),
+    speech: spoken.get(row.id),
+    feedback: thoughts.get(`story:${row.id}`),
+  }));
   return {
     ...readSummary({
       ...trip,
@@ -248,9 +300,21 @@ export async function getTrip(id: string): Promise<StoredTrip | undefined> {
       cost_usd: told.reduce((sum, story) => sum + (story.usage?.costUsd ?? 0), 0),
       speech_cost_usd: told.reduce((sum, story) => sum + (story.speech?.costUsd ?? 0), 0),
     }),
+    feedback: thoughts.get(`trip:${id}`),
     trail: JSON.parse(trip.trail),
     stories: told,
   };
+}
+
+/** Every trip in full, newest first, for export: at most `limit`. */
+export async function getTrips(limit = 500): Promise<StoredTrip[]> {
+  const trips: StoredTrip[] = [];
+  for (const summary of await listTrips(limit)) {
+    const trip = await getTrip(summary.id);
+    if (trip) trips.push(trip);
+  }
+
+  return trips;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -284,6 +348,18 @@ type StoryRow = {
   request: string;
   usage: string | null;
 };
+
+type FeedbackRow = {
+  kind: string;
+  id: string;
+  rating: Feedback['rating'] | null;
+  note: string | null;
+  updated_at: number;
+};
+
+function readFeedback(row: FeedbackRow): Feedback {
+  return { rating: row.rating ?? undefined, note: row.note ?? undefined, updatedAt: row.updated_at };
+}
 
 type SummaryTotals = { story_count: number; cost_usd: number; speech_cost_usd: number };
 

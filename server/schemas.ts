@@ -12,6 +12,7 @@ import type {
   StoredStory,
   StoredTrip,
   StoryPlayback,
+  Feedback,
   StorySpeech,
   StoryUsage,
   TripStart,
@@ -271,6 +272,18 @@ export const TripSummarySchema = TripStartSchema.extend({
 // Usage is kept as Claude's answer said it, so it's described loosely here.
 const StoryUsageSchema = z.record(z.string(), z.unknown()).openapi('StoryUsage') as unknown as z.ZodType<StoryUsage>;
 
+/** Feedback as given: missing fields are cleared. */
+export const FeedbackInputSchema = z
+  .object({
+    rating: z.enum(['good', 'bad']).optional(),
+    note: z.string().max(5000).optional().openapi({ example: 'Good angle, but it missed the old plant.' }),
+  })
+  .openapi('FeedbackInput');
+
+export const FeedbackSchema = FeedbackInputSchema.extend({ updatedAt: z.number() }).openapi(
+  'Feedback',
+) satisfies z.ZodType<Feedback>;
+
 export const StorySpeechSchema = z
   .object({
     requests: z.number(),
@@ -299,10 +312,12 @@ export const StoredStorySchema = z
     request: z.record(z.string(), z.unknown()) as unknown as z.ZodType<StoredStory['request']>,
     usage: StoryUsageSchema.optional(),
     speech: StorySpeechSchema.optional(),
+    feedback: FeedbackSchema.optional(),
   })
   .openapi('StoredStory') satisfies z.ZodType<StoredStory>;
 
 export const StoredTripSchema = TripSummarySchema.extend({
+  feedback: FeedbackSchema.optional(),
   trail: z.array(LatLonSchema),
   stories: z.array(StoredStorySchema),
 }).openapi('StoredTrip') satisfies z.ZodType<StoredTrip>;
