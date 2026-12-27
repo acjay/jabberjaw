@@ -4,6 +4,7 @@
  */
 import type { Spot } from '../shared/types.ts';
 import { withExamples } from './regex.ts';
+import { readResponse, SpotResponse } from './responses.ts';
 
 /** A place picked for Test mode: a point on the map, or a name for the Worker to look up. */
 export type Place = { kind: 'point'; lat: number; lon: number } | { kind: 'named'; name: string };
@@ -62,10 +63,10 @@ export async function findSpot(place: Place | null): Promise<Spot> {
 
   if (place.kind === 'point') return { lat: place.lat, lon: place.lon, label: `${place.lat}, ${place.lon}` };
 
-  const res = await fetch(`/api/geocode?q=${encodeURIComponent(place.name)}`);
-  if (res.status === 404) throw new Error(`Couldn't find “${place.name}” on the map.`);
+  const response = await fetch(`/api/geocode?q=${encodeURIComponent(place.name)}`);
+  if (response.status === 404) throw new Error(`Couldn't find “${place.name}” on the map.`);
 
-  if (!res.ok) throw new Error(`Couldn't look up “${place.name}” (${res.status}).`);
+  if (!response.ok) throw new Error(`Couldn't look up “${place.name}” (${response.status}).`);
 
-  return (await res.json()) as Spot;
+  return readResponse(response, SpotResponse, `The place “${place.name}”`);
 }
