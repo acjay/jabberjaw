@@ -37,6 +37,16 @@ export type ScoredCandidate = Candidate & {
   why: string;
 };
 
+/** The kinds of subject that are areas (or a road) with an outline on the map. */
+export type AreaKind = 'road' | 'neighborhood' | 'town' | 'county' | 'state';
+
+/** An area's outline, as GeoJSON (https://datatracker.ietf.org/doc/html/rfc7946#section-3.1). */
+export type Area = {
+  name: string;
+  kind: AreaKind;
+  geometry: { type: string; coordinates: unknown[] };
+};
+
 export type Told = {
   subjectId: string;
   subjectName: string;
