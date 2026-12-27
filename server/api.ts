@@ -9,9 +9,15 @@ import { HTTPException } from 'hono/http-exception';
 import type { StoryEvent, StoryRequest } from '../shared/types.ts';
 import { enrich, gatherSurroundings, geocode } from './context.ts';
 import { findArea } from './area.ts';
+import { getTrip, historyAvailable, listTrips, startTrip, updateTrip } from './history.ts';
 import { addPlaygroundRoutes } from './playground.ts';
 import { findRoute } from './route.ts';
 import {
+  Id,
+  StoredTripSchema,
+  TripStartSchema,
+  TripSummarySchema,
+  TripUpdateSchema,
   AreaKindSchema,
   AreaSchema,
   At,
@@ -92,7 +98,10 @@ api.openapi(
       defaultModel: model,
       defaultEffort: effort,
     };
-    return context.json({ story, voice: { server: ttsAvailable(), serverVoices: TTS_VOICES } }, 200);
+    return context.json(
+      { story, voice: { server: ttsAvailable(), serverVoices: TTS_VOICES }, history: historyAvailable() },
+      200,
+    );
   },
 );
 
@@ -148,6 +157,103 @@ api.openapi(
       console.error('[geocode]', error);
       return context.json({ error: 'Geocoding failed.', help: HELP }, 502);
     }
+  },
+);
+
+// ---------------------------------------------------------------------------------------------
+// Past trips: the app starts a trip and adds to it as it goes; the server keeps its stories.
+
+const NO_HISTORY = { error: 'This deployment has no database for past trips.', help: HELP };
+const Unavailable = { description: 'No database here', content: { 'application/json': { schema: ErrorSchema } } };
+
+api.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/trips',
+    tags: [TAG],
+    summary: 'Start keeping a trip',
+    description: 'The app calls this when a trip starts. Stories asked for with its id (tripId) are kept with it.',
+    request: { body: { required: true, content: { 'application/json': { schema: TripStartSchema } } } },
+    responses: {
+      201: { description: 'Kept', content: { 'application/json': { schema: z.object({ ok: z.literal(true) }) } } },
+      400: { description: 'Not a valid trip', content: { 'application/json': { schema: ErrorSchema } } },
+      503: Unavailable,
+    },
+  }),
+  async (context) => {
+    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+
+    await startTrip(context.req.valid('json'));
+    return context.json({ ok: true as const }, 201);
+  },
+);
+
+api.openapi(
+  createRoute({
+    method: 'patch',
+    path: '/api/trips/{id}',
+    tags: [TAG],
+    summary: 'Add to a trip',
+    description: "Where it's been (the whole trail so far), where each story was told, and when it ended.",
+    request: {
+      params: z.object({ id: Id }),
+      body: { required: true, content: { 'application/json': { schema: TripUpdateSchema } } },
+    },
+    responses: {
+      200: { description: 'Kept', content: { 'application/json': { schema: z.object({ ok: z.literal(true) }) } } },
+      400: { description: 'Not a valid update', content: { 'application/json': { schema: ErrorSchema } } },
+      503: Unavailable,
+    },
+  }),
+  async (context) => {
+    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+
+    await updateTrip(context.req.valid('param').id, context.req.valid('json'));
+    return context.json({ ok: true as const }, 200);
+  },
+);
+
+api.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/trips',
+    tags: [TAG],
+    summary: 'Past trips, newest first',
+    responses: {
+      200: { description: 'The trips', content: { 'application/json': { schema: z.array(TripSummarySchema) } } },
+      503: Unavailable,
+    },
+  }),
+  async (context) => {
+    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+
+    return context.json(await listTrips(), 200);
+  },
+);
+
+api.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/trips/{id}',
+    tags: [TAG],
+    summary: 'A past trip, with its trail and every story asked for on it',
+    description:
+      'Each story has what was asked for, the prompt Claude was sent, its text, what it took and cost, and where it ' +
+      'was told. Stories asked for ahead of time and then dropped are there too, marked as not played.',
+    request: { params: z.object({ id: Id }) },
+    responses: {
+      200: { description: 'The trip', content: { 'application/json': { schema: StoredTripSchema } } },
+      404: { description: 'No such trip', content: { 'application/json': { schema: ErrorSchema } } },
+      503: Unavailable,
+    },
+  }),
+  async (context) => {
+    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+
+    const trip = await getTrip(context.req.valid('param').id);
+    if (!trip) return context.json({ error: 'No such trip.', help: HELP }, 404);
+
+    return context.json(trip, 200);
   },
 );
 

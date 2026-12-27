@@ -37,6 +37,9 @@ near the end, ask for the next one, aimed at where you'll be; rest a few seconds
 - **Told where you'll be.** That next story is aimed at where you'll be when it starts: along the route
   on a simulated trip, or from your heading and speed. If you've gone somewhere else by then, it's
   dropped and asked for again from where you are. **Under the hood** shows how far ahead it's aimed.
+- **Keeps your trips.** Each trip is kept in a database (D1, `server/history.ts`): where it went, and
+  each story asked for on it, with its prompt, text, cost, and where it was told. `/api/trips` lists
+  them, and `/api/trips/{id}` gives one in full, including stories asked for early and then dropped.
 - **Shows where each story was told.** "This trip's stories" maps where you've been, with each story's
   start (▶) and end (■), and what it was about: a dot for a place, or the outline of a town, county,
   neighborhood, state or road (`/api/area`, from OpenStreetMap).
