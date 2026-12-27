@@ -3,12 +3,13 @@
  * draws a `Trip`'s state (trip.ts), which does the work, and hands it the settings as they change.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { distanceM } from '../shared/geo.ts';
+import { distanceM, METERS_PER_MILE, MPH_PER_METER_PER_SECOND } from '../shared/geo.ts';
 import type { Capabilities, ScoredCandidate } from '../shared/types.ts';
 import { settingSetter } from './setting.ts';
 import { saveSettings, type Settings } from './store.ts';
 import type { Phase, Trip, TripState } from './trip.ts';
 import { TripMode } from './TripMode.tsx';
+import { placeText } from './spot.ts';
 
 const PHASE_LABELS: Record<Phase, string> = {
   off: 'Off',
@@ -59,7 +60,7 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
       </header>
 
       <main>
-        <TripMode settings={settings} running={on} onChange={changeSettings} />
+        <TripMode settings={settings} isRunning={on} position={state.fix} onChange={changeSettings} />
 
         <NowTelling now={state.now} />
 
@@ -345,7 +346,7 @@ function stats(state: TripState, settings: Settings): [string, string][] {
   if (fix) {
     rows.push(
       ['Position', `${fix.lat.toFixed(5)}, ${fix.lon.toFixed(5)} ±${Math.round(fix.accuracy ?? 0)} m`],
-      ['Speed', fix.speed != null ? `${(fix.speed * 2.237).toFixed(0)} mph` : '—'],
+      ['Speed', fix.speed != null ? `${(fix.speed * MPH_PER_METER_PER_SECOND).toFixed(0)} mph` : '—'],
       ['Heading', fix.heading != null ? `${Math.round(fix.heading)}°` : '—'],
     );
 
@@ -358,7 +359,8 @@ function stats(state: TripState, settings: Settings): [string, string][] {
 function sourceLabel(state: TripState, settings: Settings): string {
   if (settings.source === 'gps') return 'GPS';
 
-  if (settings.source === 'spot') return `spot: ${state.spotLabel ?? (settings.spot || '—')}`;
+  if (settings.source === 'spot') return `spot: ${state.spotLabel ?? (settings.spot ? placeText(settings.spot) : '—')}`;
 
-  return `simulated ×${settings.simSpeedup}`;
+  const ends = state.route ? `${(state.route.distanceM / METERS_PER_MILE).toFixed(1)} mi` : 'finding the route';
+  return `trip (${ends}), ×${settings.simSpeedup}`;
 }

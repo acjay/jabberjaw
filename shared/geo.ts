@@ -8,6 +8,15 @@ export type LatLon = {
 };
 
 const EARTH_RADIUS_M = 6_371_000;
+
+/** Meters in a statute mile, for showing distances in miles. */
+export const METERS_PER_MILE = 1609.344;
+
+/** Feet in a meter, for short distances in feet. */
+export const FEET_PER_METER = 3.28084;
+
+/** Miles an hour in one meter a second: GPS and the router give speeds in meters a second. */
+export const MPH_PER_METER_PER_SECOND = 2.23694;
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 const toDegrees = (radians: number) => (radians * 180) / Math.PI;
 
