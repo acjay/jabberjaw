@@ -83,6 +83,12 @@ export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candi
   };
 
   if (kindNote[subject.kind]) lines.push(kindNote[subject.kind]!);
+  if (subject.kind === 'person') {
+    lines.push(`A notable person connected to ${subject.connectedTo}, where the listener is right now.`);
+    if (subject.connection)
+      lines.push(`${subject.connectedTo}'s Wikipedia article lists them as: "${subject.connection}"`);
+  }
+
   if (subject.kind === 'wikipedia' && subject.distanceM != null) {
     const dir = relativeDirection(subject, req.heading);
     lines.push(
@@ -123,7 +129,15 @@ export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candi
   }
 
   lines.push('', '## Your task');
-  lines.push(`Tell a story about ${subject.name} in ${WORDS[req.length]}.`);
+  if (subject.kind === 'person') {
+    lines.push(
+      `Tell a story about ${subject.name} in ${WORDS[req.length]}: what they're notable for, and their connection to ` +
+        `${subject.connectedTo}. Make the connection to this place part of the story, not an aside, but only as the ` +
+        "background and the list's line support it: if it's thin, say just what's known.",
+    );
+  } else {
+    lines.push(`Tell a story about ${subject.name} in ${WORDS[req.length]}.`);
+  }
   if (walking) {
     lines.push("They're walking, so favor street-level detail: buildings, people, things they can see.");
   }

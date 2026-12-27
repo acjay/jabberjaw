@@ -133,7 +133,10 @@ export function StoryMap({ trail, stories, story, onChoose, position }: StoryMap
       </MapContainer>
       <p className="spot-summary">
         ▶ where it started, ■ where it ended, and in yellow, what it was about
-        {story.subject.kind !== 'wikipedia' && !area ? ` (${story.subject.name}'s outline isn't shown)` : ''}.
+        {AREA_KINDS.includes(story.subject.kind as AreaKind) && !area
+          ? ` (${story.subject.name}'s outline isn't shown)`
+          : ''}
+        .
       </p>
     </>
   );

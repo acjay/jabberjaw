@@ -17,6 +17,7 @@ GPS (or a spot, or a simulated route)
   │ every story: position, heading,
   │ speed, stories already heard ──POST /api/story──▶  1. What's around?   Nominatim (road, town, county, state)
   │                                                                        Wikipedia geosearch (nearby articles)
+  │                                                                        Wikipedia "Notable people" (the town's)
   │                                                    2. Score candidates (server/select.ts)
   │                                                    3. Fetch background for the winner (Wikipedia intro)
   │◀── NDJSON stream: candidates, subject, ─────────   4. Claude writes the story, streamed
@@ -50,6 +51,11 @@ near the end, ask for the next one, aimed at where you'll be; rest a few seconds
 - **Shows where each story was told.** "This trip's stories" maps where you've been, with each story's
   start (▶) and end (■), and what it was about: a dot for a place, or the outline of a town, county,
   neighborhood, state or road (`/api/area`, from OpenStreetMap).
+- **Tells you about people too.** Now and then a story is about a notable contemporary person connected
+  to the town or neighborhood (living, or died since 2000), from the "Notable people" section of its
+  Wikipedia article (`server/people.ts`): what they're known for, and their connection to the place,
+  grounded in the list's own line about them. They're weighted below the town, and two people in a row
+  are held back.
 - **Driving vs walking** is inferred from speed (or set manually). Walking looks closer
   (600 m vs 8 km) and favors the neighborhood and street-level detail.
 
@@ -105,6 +111,7 @@ Phones only allow GPS on HTTPS pages, so for a real-world test use a preview bui
 | ---------------------------------------------------------------------------------- | ------------------------------ |
 | The narrator's voice, rules and story structure                                    | `server/prompts.ts`            |
 | What gets picked: distance falloff, ahead/behind, repeat penalty, area weights     | `TUNING` in `server/select.ts` |
+| How often people come up (`personWeight`, `personAfterPerson`), and who counts     | `TUNING`; `server/people.ts`   |
 | Story length, pause between stories, style notes ("more humor", "kids in the car") | Settings panel in the app      |
 | Claude model and effort (lower effort = faster first sentence)                     | `vars` in `wrangler.jsonc`     |
 | OpenAI voice and acting direction                                                  | `server/tts.ts`                |

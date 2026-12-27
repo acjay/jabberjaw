@@ -101,7 +101,7 @@ export const CandidateSchema = z
   .object({
     id: z.string().openapi({ example: 'place:town:Metuchen' }),
     name: z.string(),
-    kind: z.enum(['wikipedia', 'road', 'neighborhood', 'town', 'county', 'state']),
+    kind: z.enum(['wikipedia', 'road', 'neighborhood', 'town', 'county', 'state', 'person']),
     description: z.string().optional(),
     extract: z.string().optional(),
     location: LatLonSchema.optional(),
@@ -110,6 +110,10 @@ export const CandidateSchema = z
     articleBytes: z.number().optional(),
     url: z.string().optional(),
     wikiTitles: z.array(z.string()).optional(),
+    connectedTo: z.string().optional().openapi({ description: "A person: the place they're connected to." }),
+    connection: z.string().optional().openapi({
+      description: "A person: what the place's article says about them, e.g. who they are and how they're connected.",
+    }),
   })
   .openapi('Candidate') satisfies z.ZodType<Candidate>;
 

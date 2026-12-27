@@ -2,12 +2,14 @@
  * Gathers "what's around me" from free, keyless sources:
  *   - Nominatim (OpenStreetMap) reverse geocoding: the road, neighborhood, town, county, state.
  *   - Wikipedia geosearch: articles with coordinates near the traveler.
+ *   - Wikipedia's lists of notable people for the town and neighborhood (people.ts).
  *
  * Both services have usage policies (identify yourself, Nominatim ≤ 1 req/s). Fine for a
  * prototype; a real deployment would want its own geocoder or a paid provider.
  */
 import { bearingDeg, distanceM, type LatLon } from '../shared/geo.ts';
 import type { Candidate, Spot } from '../shared/types.ts';
+import { notablePeople } from './people.ts';
 
 export const USER_AGENT = 'Jabberjaw/0.1 (location-aware narration prototype)';
 const WIKI_API = 'https://en.wikipedia.org/w/api.php';
@@ -34,23 +36,47 @@ export type Surroundings = {
  * The entry point: what's around a point, as the place and every candidate subject (the road,
  * the town, the county, nearby Wikipedia articles), not yet scored.
  *
- * Asks Nominatim and Wikipedia at once. Neither failing is fatal: without a geocode the place is
- * just the coordinates, and without Wikipedia there are only the place's own candidates.
- * `radiusM` limits the Wikipedia search, up to its 10 km maximum.
+ * Asks Nominatim and Wikipedia at once, then, once it knows the town, Wikipedia for the people
+ * connected to it. None failing is fatal: without a geocode the place is just the coordinates,
+ * and without Wikipedia there are only the place's own candidates. `radiusM` limits the Wikipedia
+ * search, up to its 10 km maximum.
  */
 export async function gatherSurroundings(pos: LatLon, radiusM: number): Promise<Surroundings> {
-  const [place, articles] = await Promise.all([
-    reverseGeocode(pos).catch((error) => {
-      console.warn('Reverse geocoding failed:', error);
-      return { line: `${pos.lat.toFixed(4)}, ${pos.lon.toFixed(4)}` } as Place;
-    }),
-    nearbyArticles(pos, radiusM).catch((error) => {
-      console.warn('Wikipedia geosearch failed:', error);
-      return [] as Candidate[];
-    }),
-  ]);
+  const articlesNearby = nearbyArticles(pos, radiusM).catch((error) => {
+    console.warn('Wikipedia geosearch failed:', error);
+    return [] as Candidate[];
+  });
+  const place = await reverseGeocode(pos).catch((error) => {
+    console.warn('Reverse geocoding failed:', error);
+    return { line: `${pos.lat.toFixed(4)}, ${pos.lon.toFixed(4)}` } as Place;
+  });
+  const [articles, people] = await Promise.all([articlesNearby, peopleOf(place)]);
 
-  return { place, candidates: mergeCandidates(place, articles) };
+  return { place, candidates: [...mergeCandidates(place, articles), ...people] };
+}
+
+/** How long to wait for a place's people: they're a garnish, and shouldn't hold up a story. */
+const PEOPLE_WAIT_MS = 2500;
+
+/** The notable contemporary people connected to the town and neighborhood, each person once. */
+async function peopleOf(place: Place): Promise<Candidate[]> {
+  const lists = [
+    place.town && notablePeople([`${place.town}, ${place.state}`, place.town], place.town),
+    place.neighborhood &&
+      notablePeople(
+        [`${place.neighborhood}, ${place.town}`, `${place.neighborhood}, ${place.state}`],
+        place.neighborhood,
+      ),
+  ].filter((list): list is Promise<Candidate[]> => !!list);
+  const timeout = new Promise<Candidate[][]>((resolve) => setTimeout(() => resolve([]), PEOPLE_WAIT_MS));
+
+  try {
+    const found = (await Promise.race([Promise.all(lists), timeout])).flat();
+    return found.filter((person, index) => found.findIndex((other) => other.id === person.id) === index);
+  } catch (error) {
+    console.warn('Finding notable people failed:', error);
+    return [];
+  }
 }
 
 /** Turn the place hierarchy into candidates, folding in matching Wikipedia articles. */
@@ -205,8 +231,9 @@ export function parseNominatim(data: any): Place {
  * One call to the MediaWiki Action API's `query` module on English Wikipedia
  * (https://www.mediawiki.org/wiki/API:Query). It's free and needs no key, only a descriptive
  * User-Agent. formatversion=2 returns `pages` as an array rather than an object keyed by id.
+ * Another module can be asked for with `action`, as `wikiParse` does.
  */
-async function wikiQuery(params: Record<string, string>): Promise<any> {
+export async function wikiQuery(params: Record<string, string>): Promise<any> {
   const url = new URL(WIKI_API);
   url.search = new URLSearchParams({
     action: 'query',
@@ -222,6 +249,20 @@ async function wikiQuery(params: Record<string, string>): Promise<any> {
   if (!res.ok) throw new Error(`Wikipedia ${res.status}`);
 
   return res.json();
+}
+
+/**
+ * One call to the MediaWiki Action API's `parse` module on English Wikipedia
+ * (https://www.mediawiki.org/wiki/API:Parsing_wikitext), for an article's sections or wikitext.
+ * Undefined when there's no such article.
+ */
+export async function wikiParse(params: Record<string, string>): Promise<any> {
+  const data = await wikiQuery({ action: 'parse', ...params });
+  if (data?.error?.code === 'missingtitle') return undefined;
+
+  if (data?.error) throw new Error(`Wikipedia: ${data.error.info ?? data.error.code}`);
+
+  return data.parse;
 }
 
 const articleCache = new Map<string, Candidate[]>();
