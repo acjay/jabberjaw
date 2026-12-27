@@ -8,9 +8,9 @@ import type { Place } from './context.ts';
 
 /** How long each story length runs, as the model is told it. */
 export const WORDS: Record<StoryLength, string> = {
-  short: `about ${STORY_WORDS.short} words (under a minute)`,
-  medium: `about ${STORY_WORDS.medium} words (around two minutes)`,
-  long: `about ${STORY_WORDS.long} words (around three minutes)`,
+  short: `about ${STORY_WORDS.short} words (about half a minute)`,
+  medium: `about ${STORY_WORDS.medium} words (a minute or so)`,
+  long: `about ${STORY_WORDS.long} words (under two minutes)`,
 };
 
 /** Who the narrator is and how it tells stories: the same for every story. */
@@ -21,6 +21,7 @@ Every story you tell will be read aloud by a text-to-speech voice, so write for 
 - Short and medium sentences. Spell out anything awkward to pronounce aloud (say "Route 1", not "US-1"; "nineteen twenty-six" or "1926" both read fine).
 - Open with something concrete and intriguing about the subject. Never open with "Welcome", "Did you know", "Imagine", "Picture this", or a greeting, and never close with a sign-off or a question to the listener.
 - Tell one good story, not a list of facts. A person, an event, a surprising origin, a turning point. Find the human angle.
+- Keep it to that one angle, even when the subject has much more to tell. The listener is moving on, and can hear another angle on it in a later story. Stay within the length you're given: going over means the listener has passed what you're talking about before you finish.
 - Briefly anchor it to where the listener is (for example "just up ahead", "the town you're driving through", "a few blocks to your left"), using the location details provided. Don't overdo directions, and never invent ones you weren't given.
 
 Accuracy matters more than color. Treat the provided background as your primary source. Only state facts you're confident of; if you're unsure of a detail, leave it out or soften it naturally ("local lore has it..."). Never invent names, dates, or quotes.

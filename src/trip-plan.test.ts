@@ -88,8 +88,8 @@ describe('planTrip', () => {
     const tellAt: TellAt = async () => ({ subject: subject('only') });
     const [first] = await collect(planTrip(ROUTE, { ...options, maxStories: 1 }, tellAt, new AbortController().signal));
 
-    expect(first).toMatchObject({ words: 130, estimated: true });
-    expect(first.end.t).toBeCloseTo(63);
+    expect(first).toMatchObject({ words: 90, estimated: true });
+    expect(first.end.t).toBeCloseTo(3 + (90 / 130) * 60);
   });
 
   it('moves on and asks again after a failure, counting it toward the most stories', async () => {
