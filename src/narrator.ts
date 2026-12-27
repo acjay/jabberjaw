@@ -12,6 +12,9 @@
 import { withExamples } from './regex.ts';
 import type { VoiceSettings } from './voice.ts';
 
+/** How often to check that the browser is still speaking (see `watchSpeech`). */
+const SPEECH_CHECK_MS = 750;
+
 type Chunk = {
   text: string;
 
@@ -45,6 +48,7 @@ export class Narrator {
   private finishWaiters: (() => void)[] = [];
   private audio = new Audio();
   private fetches = new AbortController();
+  private utterance?: SpeechSynthesisUtterance;
 
   /** The story being told, if it's kept: its speech's cost is kept with it. Cleared by reset(). */
   storyId?: string;
@@ -72,6 +76,8 @@ export class Narrator {
     this.isPlaying = false;
     this.current = undefined;
     this.storyId = undefined;
+    if (this.utterance) this.utterance.onend = this.utterance.onerror = null;
+    this.utterance = undefined;
     speechSynthesis.cancel();
     this.audio.pause();
     this.resolveFinished();
@@ -191,9 +197,11 @@ export class Narrator {
     const url = chunk.audio ? await chunk.audio : undefined;
     if (gen !== this.generation) return;
 
+    let over = false;
     const done = () => {
-      if (gen !== this.generation) return;
+      if (over || gen !== this.generation) return;
 
+      over = true;
       if (url) URL.revokeObjectURL(url);
       this.isPlaying = false;
       this.current = undefined;
@@ -216,8 +224,30 @@ export class Narrator {
 
       utterance.onend = done;
       utterance.onerror = done;
+
+      // Held on to: Chrome can drop an utterance nothing refers to before its end event fires.
+      this.utterance = utterance;
       speechSynthesis.speak(utterance);
+      this.watchSpeech(gen, () => over, done);
     }
+  }
+
+  /**
+   * Some browsers sometimes never send an utterance's end event: Chrome drops one spoken right after
+   * cancel(), for one, without a word. Rather than wait forever, call it done once the browser has
+   * been neither speaking nor about to for two checks in a row.
+   */
+  private watchSpeech(gen: number, isOver: () => boolean, done: () => void) {
+    let quietChecks = 0;
+    const timer = window.setInterval(() => {
+      if (isOver() || gen !== this.generation) return window.clearInterval(timer);
+
+      quietChecks = speechSynthesis.speaking || speechSynthesis.pending ? 0 : quietChecks + 1;
+      if (quietChecks >= 2) {
+        window.clearInterval(timer);
+        done();
+      }
+    }, SPEECH_CHECK_MS);
   }
 
   private maybeFinished() {
