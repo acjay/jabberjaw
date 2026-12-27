@@ -1,5 +1,6 @@
 /** What the app remembers between visits, in localStorage: the settings and the stories told. */
 import { z } from 'zod';
+import { ToldSchema } from '../shared/schemas.ts';
 import type { StoryLength, Told, TravelMode } from '../shared/types.ts';
 import { presetSettings, ROUTES } from './routes.ts';
 import { placeFromText, type Place } from './spot.ts';
@@ -165,7 +166,13 @@ export function saveSettings(settings: Settings) {
 /** Stories already told, newest first. Kept across sessions so we don't repeat ourselves. */
 export function loadHistory(): Told[] {
   try {
-    return JSON.parse(localStorage.getItem(KEY.history) ?? '[]');
+    const saved = z.array(z.unknown()).parse(JSON.parse(localStorage.getItem(KEY.history) ?? '[]'));
+
+    // Keep every entry that's readable, rather than losing them all to one that isn't.
+    return saved.flatMap((entry) => {
+      const told = ToldSchema.safeParse(entry);
+      return told.success ? [told.data] : [];
+    });
   } catch {
     return [];
   }

@@ -11,10 +11,13 @@
  * sees everyone's trips, with who took each, and what each person has spent.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { z } from 'zod';
 import { distanceM, type LatLon } from '../shared/geo.ts';
 import { describeConfig } from '../shared/models.ts';
+import { MeSchema, PersonSpendingSchema, StoredTripSchema, TripSummarySchema } from '../shared/schemas.ts';
 import type { Feedback, Me, PersonSpending, StoredStory, StoredTrip, TripSummary } from '../shared/types.ts';
 import { Narrator } from './narrator.ts';
+import { getJson } from './responses.ts';
 import { loadSettings } from './store.ts';
 import { type MapStory, StoryMap } from './TripStories.tsx';
 
@@ -36,8 +39,10 @@ function TripList() {
   const [problem, setProblem] = useState<string>();
 
   useEffect(() => {
-    getJson<TripSummary[]>('/api/trips').then(setTrips, (error) => setProblem(String(error.message ?? error)));
-    getJson<Me>('/api/me').then(setMe, () => undefined);
+    getJson('/api/trips', z.array(TripSummarySchema), 'The trips').then(setTrips, (error) =>
+      setProblem(String(error.message ?? error)),
+    );
+    getJson('/api/me', MeSchema, 'Who you are').then(setMe, () => undefined);
   }, []);
 
   if (problem) return <p className="error">{problem}</p>;
@@ -73,7 +78,7 @@ function SignedIn({ me }: { me: Me }) {
 function Spending() {
   const [people, setPeople] = useState<PersonSpending[]>();
   useEffect(() => {
-    getJson<PersonSpending[]>('/api/spending').then(setPeople, () => undefined);
+    getJson('/api/spending', z.array(PersonSpendingSchema), 'The spending').then(setPeople, () => undefined);
   }, []);
 
   if (!people?.length) return null;
@@ -155,7 +160,9 @@ function TripPage({ id }: { id: string }) {
   const [playing, setPlaying] = useState<string>();
 
   useEffect(() => {
-    getJson<StoredTrip>(`/api/trips/${id}`).then(setTrip, (error) => setProblem(String(error.message ?? error)));
+    getJson(`/api/trips/${id}`, StoredTripSchema, 'The trip').then(setTrip, (error) =>
+      setProblem(String(error.message ?? error)),
+    );
   }, [id]);
 
   const told = useMemo(
@@ -423,14 +430,6 @@ function voiceFromSettings() {
     rate: settings.rate,
     serverVoice: settings.serverVoice,
   };
-}
-
-async function getJson<Type>(url: string): Promise<Type> {
-  const response = await fetch(url);
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error ?? `The server said ${response.status}.`);
-
-  return body as Type;
 }
 
 const when = (time: number) => new Date(time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
