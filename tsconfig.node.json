@@ -1,7 +1,12 @@
 // Build config and tests, which run in Node.
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "lib": ["ES2023"], "types": ["node"] },
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["node"],
+    // Tests stand in for the Workers runtime's module, as vitest.config.ts does.
+    "paths": { "cloudflare:workers": ["./tests/stubs/cloudflare-workers.ts"] }
+  },
   "include": ["vite.config.ts", "vitest.config.ts", "**/*.test.ts"],
   "exclude": ["node_modules", "legacy"]
 }

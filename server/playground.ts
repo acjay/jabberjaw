@@ -4,6 +4,7 @@
  * described in the OpenAPI spec, so the playground at /api/playground lists them with forms to try them.
  */
 import { createRoute, type OpenAPIHono, z } from '@hono/zod-openapi';
+import type { AppEnv } from './api.ts';
 import { HTTPException } from 'hono/http-exception';
 import type { LatLon } from '../shared/geo.ts';
 import { describeConfig } from '../shared/models.ts';
@@ -25,9 +26,11 @@ import {
   ToldIds,
 } from './schemas.ts';
 import { scoreCandidates, TUNING } from './select.ts';
+import type { Person } from './identity.ts';
+import { charge, overLimit } from './limits.ts';
 import { tellStory } from './story.ts';
 import { speak } from './speech-cache.ts';
-import { TTS_VOICES, ttsAvailable } from './tts.ts';
+import { speechCostUsd, TTS_VOICES, ttsAvailable } from './tts.ts';
 
 const TAG = 'Try the steps';
 
@@ -199,6 +202,7 @@ const storyRoute = createRoute({
     // Declared without a schema, since the story streams: see the story route in api.ts.
     200: { description: 'The chosen subject, then the story as it is written, as plain text' },
     400: badRequest,
+    429: { description: "Today's limit is used up", content: { 'application/json': { schema: ErrorSchema } } },
   },
 });
 
@@ -220,18 +224,28 @@ const speechRoute = createRoute({
     200: { description: 'The speech', content: { 'audio/mpeg': { schema: z.string().openapi({ format: 'binary' }) } } },
     400: badRequest,
     404: { description: "Server speech isn't set up", content: { 'application/json': { schema: ErrorSchema } } },
+    429: {
+      description: "Today's limit is used up, and this wasn't spoken before",
+      content: { 'application/json': { schema: ErrorSchema } },
+    },
     502: { description: 'OpenAI failed', content: { 'application/json': { schema: ErrorSchema } } },
   },
 });
 
 /** The entry point: adds the playground routes to the app. */
-export function addPlaygroundRoutes(app: OpenAPIHono) {
+export function addPlaygroundRoutes(app: OpenAPIHono<AppEnv>) {
   app.openapi(speechRoute, async (context) => {
     if (!ttsAvailable()) return context.json({ error: "Server speech isn't set up.", help: '/api/playground' }, 404);
 
     const { text, voice } = context.req.valid('query');
-    const speech = await speak(text, voice, (work) => context.executionCtx.waitUntil(work));
+    const person = context.get('person');
+    const keep = (work: Promise<unknown>) => context.executionCtx.waitUntil(work);
+    const refusal = await overLimit(person);
+    const speech = await speak(text, voice, keep, { onlySaved: !!refusal });
+    if (!speech && refusal) return context.json({ error: refusal, help: '/api/playground' }, 429);
     if (!speech) return context.json({ error: 'Speech failed.', help: '/api/playground' }, 502);
+
+    if (!speech.cached) charge(keep, person, 'speech', speechCostUsd(text));
 
     // Cacheable for a while, so the player's second fetch of this URL needn't ask for it again.
     return new Response(speech.audio, {
@@ -323,10 +337,15 @@ export function addPlaygroundRoutes(app: OpenAPIHono) {
   });
 
   app.openapi(storyRoute, async (context) => {
+    const person = context.get('person');
+    const refusal = await overLimit(person);
+    if (refusal) return context.json({ error: refusal, help: '/api/playground' }, 429);
+
     const { place, chosen, subject, request } = await chooseSubject(context.req.valid('query'));
+    const keep = (work: Promise<unknown>) => context.executionCtx.waitUntil(work);
 
     // nosniff, so the browser shows the text as it arrives rather than waiting to guess its type.
-    return context.body(storyText(request, place, chosen, subject), 200, {
+    return context.body(storyText(request, place, chosen, subject, person, keep), 200, {
       'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
@@ -406,6 +425,8 @@ function storyText(
   place: Place,
   chosen: ScoredCandidate,
   subject: Candidate,
+  person: Person,
+  keep: (work: Promise<unknown>) => void,
 ): ReadableStream<Uint8Array> {
   const abort = new AbortController();
   const encoder = new TextEncoder();
@@ -421,7 +442,10 @@ function storyText(
           if (event.type === 'title') write(`━━━━ ${event.title} ━━━━\n\n`);
           else if (event.type === 'text') write(event.delta);
           else if (event.type === 'error') write(`\n\n[${event.message}]`);
-          else if (event.type === 'usage') usage = event.usage;
+          else if (event.type === 'usage') {
+            usage = event.usage;
+            charge(keep, person, 'story', usage.costUsd ?? 0);
+          }
         }
 
         write('\n');
