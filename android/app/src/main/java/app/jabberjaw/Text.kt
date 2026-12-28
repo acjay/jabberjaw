@@ -9,6 +9,19 @@ package app.jabberjaw
 private val SENTENCE_END = Regex("""[.!?…]["'”’)\]]*\s+""")
 
 /**
+ * The smallest chunk, in characters, spoken in the device's own voice: 1, so every sentence is
+ * its own chunk and speaking starts as soon as the first sentence is complete.
+ */
+const val DEVICE_CHUNK_MIN_CHARS = 1
+
+/**
+ * The smallest chunk, in characters, sent to the server for an OpenAI voice: a few sentences,
+ * since each chunk is one request and longer pieces sound smoother. It must match `minChars` in
+ * the web app's src/narrator.ts, so both split a story into the same chunks and share saved audio.
+ */
+const val SERVER_CHUNK_MIN_CHARS = 220
+
+/**
  * Collects streamed story text and hands back chunks to speak as soon as they're complete: each
  * sentence for the device's voice, or a few sentences of at least `minChars` for an OpenAI voice,
  * which sounds smoother in longer pieces and costs fewer requests. Splits the same way as the web
