@@ -16,7 +16,7 @@ import type { Route } from '../shared/types.ts';
 import type { Fix } from './location.ts';
 import { fetchRoute } from './route-client.ts';
 import { presetSettings, ROUTES } from './routes.ts';
-import { placeText, samePlace } from './spot.ts';
+import { placeText, isSamePlace } from './spot.ts';
 import { settingSetter } from './setting.ts';
 import type { Settings } from './store.ts';
 import { TestMap } from './TestMap.tsx';
@@ -43,8 +43,8 @@ export function TripMode({ settings, isRunning, position, onChange }: TripModePr
   const [selected, setSelected] = useState<number>();
   const preset = ROUTES.find(
     (candidate) =>
-      samePlace(presetSettings(candidate).tripFrom, settings.tripFrom) &&
-      samePlace(presetSettings(candidate).tripTo, settings.tripTo),
+      isSamePlace(presetSettings(candidate).tripFrom, settings.tripFrom) &&
+      isSamePlace(presetSettings(candidate).tripTo, settings.tripTo),
   );
 
   // A new route's preview starts empty.

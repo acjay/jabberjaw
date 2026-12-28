@@ -17,7 +17,7 @@ import { Narrator } from './narrator.ts';
 import type { VoiceSettings } from './voice.ts';
 import { fetchRoute } from './route-client.ts';
 import { findSpot, placeText, type Place } from './spot.ts';
-import { addToHistory, clearHistory, firstVisit, loadHistory, type Settings } from './store.ts';
+import { addToHistory, clearHistory, isFirstVisit, loadHistory, type Settings } from './store.ts';
 import { TripRecord } from './trip-record.ts';
 import { aheadOf, isStale, PreparedStory } from './upcoming.ts';
 
@@ -74,7 +74,7 @@ export type TripState = {
 
   /** What the status shows instead of the phase's own label, e.g. "Finding the spot…". */
   label?: string;
-  paused: boolean;
+  isPaused: boolean;
   error?: string;
   now?: NowTelling;
   fix?: Fix;
@@ -134,7 +134,7 @@ export class Trip {
     this.narrator = new Narrator(this.voiceSettings());
     this.state = {
       phase: 'off',
-      paused: false,
+      isPaused: false,
       mode: 'walking',
       placeLine: '',
       candidates: [],
@@ -173,7 +173,7 @@ export class Trip {
     this.narrator.unlock(); // must happen inside the click
     this.recentFixes = [];
     this.storyAbort = new AbortController();
-    this.update({ error: undefined, paused: false, startFix: undefined, trail: [], stories: [] });
+    this.update({ error: undefined, isPaused: false, startFix: undefined, trail: [], stories: [] });
     const mySession = ++this.session;
 
     // Stopped while finding the spot, or it couldn't be found.
@@ -198,7 +198,7 @@ export class Trip {
     this.setPhase('waiting');
     this.setupMediaSession();
 
-    if (firstVisit()) await this.narrator.say(WELCOME);
+    if (isFirstVisit()) await this.narrator.say(WELCOME);
     void this.runLoop(mySession);
   };
 
@@ -220,15 +220,15 @@ export class Trip {
   skip = () => {
     this.storyAbort.abort();
     this.narrator.reset();
-    if (this.state.paused) this.togglePause();
+    if (this.state.isPaused) this.togglePause();
   };
 
   togglePause = () => {
-    const paused = !this.state.paused;
-    if (paused) this.narrator.pause();
+    const isPaused = !this.state.isPaused;
+    if (isPaused) this.narrator.pause();
     else this.narrator.resume();
-    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = paused ? 'paused' : 'playing';
-    this.state = { ...this.state, paused };
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = isPaused ? 'paused' : 'playing';
+    this.state = { ...this.state, isPaused };
     this.setPhase(this.state.phase);
   };
 
@@ -335,7 +335,7 @@ export class Trip {
   private hasMoved() {
     const { fix, startFix } = this.state;
     return (
-      !this.settings.waitForMovement ||
+      !this.settings.shouldWaitForMovement ||
       this.settings.source !== 'gps' ||
       (!!fix && !!startFix && distanceM(fix, startFix) > START_DISTANCE_M)
     );
@@ -343,15 +343,15 @@ export class Trip {
 
   /** Tell stories one after another, until Stop or a newer Start. */
   private async runLoop(mySession: number) {
-    const live = () => this.state.phase !== 'off' && mySession === this.session;
+    const isLive = () => this.state.phase !== 'off' && mySession === this.session;
     if (!this.hasMoved()) await new Promise<void>((resolve) => (this.wakeUp = resolve));
-    while (live()) {
+    while (isLive()) {
       const signal = this.storyAbort.signal;
       const subjectId = this.requestedSubject;
       this.requestedSubject = undefined;
-      let ok = false;
+      let wasTold = false;
       try {
-        ok = await this.tellStory(signal, subjectId);
+        wasTold = await this.tellStory(signal, subjectId);
       } catch (error) {
         this.markEnd();
         if (!signal.aborted) {
@@ -359,12 +359,12 @@ export class Trip {
         }
       }
 
-      if (!live()) break;
+      if (!isLive()) break;
 
       // A skip lands here with an aborted signal: move straight on to the next story.
       if (!signal.aborted) {
         this.setPhase('resting');
-        await sleep(ok ? this.settings.gap * 1000 : RETRY_MS, signal);
+        await sleep(wasTold ? this.settings.gap * 1000 : RETRY_MS, signal);
         await this.whileNotPaused(signal);
       }
 
@@ -374,7 +374,7 @@ export class Trip {
 
   /** Resolves once not paused (or the signal aborts). */
   private async whileNotPaused(signal: AbortSignal) {
-    while (this.state.paused && !signal.aborted) await sleep(300, signal);
+    while (this.state.isPaused && !signal.aborted) await sleep(300, signal);
   }
 
   /** Fetches, streams and speaks one story. Returns false if nothing was told. */
@@ -388,7 +388,7 @@ export class Trip {
     let story = this.upcoming;
     this.upcoming = undefined;
     this.update({ nextAim: undefined });
-    if (story && (subjectId || story.aborted || isStale(story.askedFrom, story.aim, fix))) {
+    if (story && (subjectId || story.isAborted || isStale(story.askedFrom, story.aim, fix))) {
       story.abort();
       story = undefined;
     }
@@ -404,8 +404,8 @@ export class Trip {
     signal.addEventListener('abort', () => prepared.abort(), { once: true });
 
     let subject: ScoredCandidate | undefined;
-    let told = false;
-    let failed = false;
+    let hasTold = false;
+    let hasFailed = false;
 
     for await (const event of prepared.events()) {
       switch (event.type) {
@@ -432,7 +432,7 @@ export class Trip {
             this.update({ history: loadHistory().slice(0, HISTORY_SHOWN) });
           }
 
-          told = true;
+          hasTold = true;
           break;
         case 'text':
           if (this.state.now)
@@ -440,7 +440,7 @@ export class Trip {
           this.narrator.push(event.delta);
           break;
         case 'error':
-          failed = true;
+          hasFailed = true;
           this.update({ error: event.message });
           break;
       }
@@ -454,17 +454,17 @@ export class Trip {
     if (prepared.titleAt) this.leadS = (prepared.titleAt - prepared.askedAt) / 1000 + LEAD_MARGIN_S;
 
     this.narrator.end();
-    let finished = false;
-    void this.narrator.finished().then(() => (finished = true));
-    while (!finished && !signal.aborted) {
+    let isFinished = false;
+    void this.narrator.finished().then(() => (isFinished = true));
+    while (!isFinished && !signal.aborted) {
       // Near the end, ask for the next story, so it's ready when this one finishes.
-      if (!this.upcoming && !this.state.paused && this.secondsLeft() <= this.leadS) this.prepareNext();
+      if (!this.upcoming && !this.state.isPaused && this.secondsLeft() <= this.leadS) this.prepareNext();
 
       await sleep(500, signal);
     }
 
     this.markEnd();
-    return told && !failed;
+    return hasTold && !hasFailed;
   }
 
   /** Puts a story on the trip's map, starting where the traveler is now. */
@@ -576,8 +576,8 @@ export class Trip {
   private setupMediaSession() {
     if (!('mediaSession' in navigator)) return;
 
-    navigator.mediaSession.setActionHandler('play', () => this.state.paused && this.togglePause());
-    navigator.mediaSession.setActionHandler('pause', () => !this.state.paused && this.togglePause());
+    navigator.mediaSession.setActionHandler('play', () => this.state.isPaused && this.togglePause());
+    navigator.mediaSession.setActionHandler('pause', () => !this.state.isPaused && this.togglePause());
     navigator.mediaSession.setActionHandler('nexttrack', this.skip);
     navigator.mediaSession.setActionHandler('stop', this.stop);
   }

@@ -34,7 +34,7 @@ export async function findArea(at: LatLon, kind: AreaKind, name: string): Promis
     const found = await reverseOutline(at, zoom);
     if (!found) continue;
 
-    if (sameName(found.name, name)) {
+    if (isSameName(found.name, name)) {
       cache.set(key, { ...found, kind });
       return { ...found, kind };
     }
@@ -78,7 +78,7 @@ export function parseOutline(data: any): Omit<Area, 'kind'> | undefined {
 }
 
 /** Names match ignoring case and the words places are often called by, e.g. "Borough of Metuchen". */
-function sameName(first: string, second: string): boolean {
+function isSameName(first: string, second: string): boolean {
   const plain = (name: string) =>
     name
       .toLowerCase()

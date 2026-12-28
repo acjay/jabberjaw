@@ -6,7 +6,7 @@ const story = (overrides: Partial<StoredStory>): StoredStory => ({
   id: 'story-0001',
   tripId: 'trip-0001',
   createdAt: 0,
-  played: true,
+  isPlayed: true,
   number: 1,
   startedAt: 1_000,
   startedPos: { lat: 40.5, lon: -74.4 },
@@ -34,7 +34,7 @@ const trip: StoredTrip = {
   feedback: { rating: 'good', note: 'Good pacing.', updatedAt: 0 },
   trail: [],
   stories: [
-    story({ id: 'story-0002', played: false, number: undefined, title: 'Unheard', startedPos: undefined }),
+    story({ id: 'story-0002', isPlayed: false, number: undefined, title: 'Unheard', startedPos: undefined }),
     story({ feedback: { rating: 'bad', note: 'Missed the old plant.\nMore history, please.', updatedAt: 0 } }),
   ],
 };

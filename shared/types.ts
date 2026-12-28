@@ -254,7 +254,7 @@ export type StoredStory = {
   createdAt: number;
 
   /** Whether it was told: a story asked for ahead of time can be dropped unheard, but it still cost. */
-  played: boolean;
+  isPlayed: boolean;
   number?: number;
   startedAt?: number;
   startedPos?: LatLon;
@@ -297,7 +297,7 @@ export type PersonSpending = {
 /** Who's signed in, and what they've spent today against their limit. */
 export type Me = {
   person: string;
-  admin: boolean;
+  isAdmin: boolean;
   spentTodayUsd: number;
 
   /** Their daily limit, in US dollars: none for an admin, or when the deployment sets none. */

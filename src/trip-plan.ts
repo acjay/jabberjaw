@@ -64,10 +64,10 @@ export type PlannedStory = Telling & {
   words: number;
 
   /** Whether `words` is the length's target, not a count of a story's words. */
-  estimated: boolean;
+  isEstimated: boolean;
 
   /** Whether it would still be going on arrival. */
-  pastArrival: boolean;
+  isPastArrival: boolean;
 };
 
 /** Asks for the story at a moment, given what's been told so far (newest first). */
@@ -119,8 +119,8 @@ export async function* planTrip(
         start: asked,
         end,
         words: 0,
-        estimated: false,
-        pastArrival: false,
+        isEstimated: false,
+        isPastArrival: false,
       };
       seconds += RETRY_S;
       continue;
@@ -137,8 +137,8 @@ export async function* planTrip(
       start: momentAt(route, startSeconds),
       end: momentAt(route, endSeconds),
       words,
-      estimated: !telling.text,
-      pastArrival: endSeconds > route.durationS,
+      isEstimated: !telling.text,
+      isPastArrival: endSeconds > route.durationS,
     };
 
     told.unshift({

@@ -50,7 +50,7 @@ export class PreparedStory {
   titleAt?: number;
   private abortController = new AbortController();
   private received: StoryEvent[] = [];
-  private done = false;
+  private isDone = false;
   private failure?: unknown;
   private wake: () => void = () => {};
 
@@ -73,7 +73,7 @@ export class PreparedStory {
     this.wake();
   }
 
-  get aborted() {
+  get isAborted() {
     return this.abortController.signal.aborted;
   }
 
@@ -84,7 +84,7 @@ export class PreparedStory {
 
       if (this.failure) throw this.failure;
 
-      if (this.done || this.aborted) return;
+      if (this.isDone || this.isAborted) return;
 
       await new Promise<void>((resolve) => (this.wake = resolve));
     }
@@ -110,7 +110,7 @@ export class PreparedStory {
     } catch (error) {
       if (!signal.aborted) this.failure = error;
     } finally {
-      this.done = true;
+      this.isDone = true;
       this.wake();
     }
   }

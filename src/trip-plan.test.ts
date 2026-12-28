@@ -74,21 +74,21 @@ describe('planTrip', () => {
 
     // 260 words at 130 a minute is two minutes, after 3 s to start and before a 4 s gap.
     expect(askedAt.slice(0, 3)).toEqual([0, 127, 254]);
-    expect(stories[0]).toMatchObject({ words: 260, estimated: false, pastArrival: false });
+    expect(stories[0]).toMatchObject({ words: 260, isEstimated: false, isPastArrival: false });
     expect(stories[0].start.t).toBe(3);
     expect(stories[0].end.t).toBeCloseTo(123);
     expect(toldBefore[2]).toEqual(['s2', 's1']);
 
     // The trip is 20 minutes, so the tenth story is asked for at 1143 s and runs past arrival.
     expect(stories).toHaveLength(10);
-    expect(stories[9].pastArrival).toBe(true);
+    expect(stories[9].isPastArrival).toBe(true);
   });
 
   it("estimates a story's words from its length when there's no text", async () => {
     const tellAt: TellAt = async () => ({ subject: subject('only') });
     const [first] = await collect(planTrip(ROUTE, { ...options, maxStories: 1 }, tellAt, new AbortController().signal));
 
-    expect(first).toMatchObject({ words: 90, estimated: true });
+    expect(first).toMatchObject({ words: 90, isEstimated: true });
     expect(first.end.t).toBeCloseTo(3 + (90 / 130) * 60);
   });
 

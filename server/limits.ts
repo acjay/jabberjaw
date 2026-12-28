@@ -3,7 +3,7 @@
  * and `charge` keeps what a story or its speech cost them. Both need the database (history.ts):
  * without it there's no limit and nothing is kept.
  */
-import { historyAvailable, recordCharge, spentToday } from './history.ts';
+import { isHistoryAvailable, recordCharge, spentToday } from './history.ts';
 import { dailyLimitUsd, type Person } from './identity.ts';
 
 /**
@@ -12,7 +12,7 @@ import { dailyLimitUsd, type Person } from './identity.ts';
  */
 export async function overLimit(person: Person): Promise<string | undefined> {
   const limit = dailyLimitUsd();
-  if (person.admin || limit === undefined || !historyAvailable()) return undefined;
+  if (person.isAdmin || limit === undefined || !isHistoryAvailable()) return undefined;
 
   const spent = await spentToday(person.id);
   if (spent < limit) return undefined;
@@ -27,7 +27,7 @@ export function charge(
   kind: 'story' | 'speech',
   costUsd: number,
 ) {
-  if (!historyAvailable()) return;
+  if (!isHistoryAvailable()) return;
 
   keep(recordCharge(person.id, kind, costUsd).catch((error) => console.error('[history] charge', error)));
 }

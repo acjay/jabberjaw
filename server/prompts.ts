@@ -45,8 +45,8 @@ function relativeDirection(candidate: Candidate, heading?: number): string | und
   return abs <= 70 ? `ahead on the ${side}` : abs >= 110 ? `behind on the ${side}` : `off to the ${side}`;
 }
 
-function distancePhrase(meters: number, walking: boolean): string {
-  if (walking || meters < 800)
+function distancePhrase(meters: number, isWalking: boolean): string {
+  if (isWalking || meters < 800)
     return `${Math.round(meters / 10) * 10} meters (${Math.round((meters * FEET_PER_METER) / 50) * 50} feet)`;
 
   const miles = meters / METERS_PER_MILE;
@@ -59,17 +59,17 @@ function distancePhrase(meters: number, walking: boolean): string {
  * covered, and how long and in what style to tell it.
  */
 export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candidate): string {
-  const walking = req.mode === 'walking';
+  const isWalking = req.mode === 'walking';
   const lines: string[] = [];
 
   lines.push(`## Where the listener is`);
   lines.push(place.line || 'Unknown');
-  const how = walking ? 'on foot' : 'driving';
+  const how = isWalking ? 'on foot' : 'driving';
   if (req.heading != null && (req.speed ?? 0) > 1) {
     const mph = Math.round((req.speed ?? 0) * MPH_PER_METER_PER_SECOND);
-    lines.push(`They're ${how}, heading ${compassWord(req.heading)}${walking ? '' : ` at about ${mph} mph`}.`);
+    lines.push(`They're ${how}, heading ${compassWord(req.heading)}${isWalking ? '' : ` at about ${mph} mph`}.`);
   } else {
-    lines.push(`They're ${how}${walking ? '' : ' (currently stopped or slow)'}.`);
+    lines.push(`They're ${how}${isWalking ? '' : ' (currently stopped or slow)'}.`);
   }
 
   lines.push('', `## Subject of this story`);
@@ -94,7 +94,7 @@ export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candi
     lines.push(
       subject.distanceM < 60
         ? "It's right here, where they are."
-        : `It's about ${distancePhrase(subject.distanceM, walking)} away${dir ? `, ${dir}` : ''}.`,
+        : `It's about ${distancePhrase(subject.distanceM, isWalking)} away${dir ? `, ${dir}` : ''}.`,
     );
   }
 
@@ -138,7 +138,7 @@ export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candi
   } else {
     lines.push(`Tell a story about ${subject.name} in ${WORDS[req.length]}.`);
   }
-  if (walking) {
+  if (isWalking) {
     lines.push("They're walking, so favor street-level detail: buildings, people, things they can see.");
   }
 

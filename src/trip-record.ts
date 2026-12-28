@@ -11,25 +11,25 @@ export class TripRecord {
   readonly id = crypto.randomUUID();
 
   /** Whether the server is keeping it: false until it says so, and after it says it can't. */
-  private kept = false;
+  private isKept = false;
   /** Resolves once the server has answered the start, so the first story can be kept too. */
   readonly started: Promise<void>;
 
   constructor(start: Omit<TripStart, 'id'>) {
-    this.started = this.send('POST', '/api/trips', { ...start, id: this.id }).then((ok) => {
-      this.kept = ok;
+    this.started = this.send('POST', '/api/trips', { ...start, id: this.id }).then((isAccepted) => {
+      this.isKept = isAccepted;
     });
   }
 
   /** The trip's id, for story requests: only once the server is keeping it. */
   get tripId(): string | undefined {
-    return this.kept ? this.id : undefined;
+    return this.isKept ? this.id : undefined;
   }
 
   /** Sends the trail so far, and every story told, with where; and the end, if it's over. */
   async update(trail: LatLon[], stories: StoryPlayback[], endedAt?: number) {
     await this.started;
-    if (!this.kept) return;
+    if (!this.isKept) return;
 
     const update: TripUpdate = { trail, stories, endedAt };
     await this.send('PATCH', `/api/trips/${this.id}`, update);

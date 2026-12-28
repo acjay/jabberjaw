@@ -14,8 +14,8 @@ export function tripsAsMarkdown(trips: StoredTrip[]): string {
 }
 
 function tripAsMarkdown(trip: StoredTrip): string {
-  const told = trip.stories.filter((story) => story.played).sort((first, second) => first.number! - second.number!);
-  const dropped = trip.stories.filter((story) => !story.played);
+  const told = trip.stories.filter((story) => story.isPlayed).sort((first, second) => first.number! - second.number!);
+  const dropped = trip.stories.filter((story) => !story.isPlayed);
   const facts = [
     `- **When:** ${new Date(trip.startedAt).toISOString()}` +
       (trip.endedAt ? `, for ${Math.round((trip.endedAt - trip.startedAt) / 60_000)} min` : ''),

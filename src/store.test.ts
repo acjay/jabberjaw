@@ -55,4 +55,11 @@ describe('loadSettings', () => {
     save({ spotHeading: 17, rate: 'fast', length: 'epic', spot: { kind: 'point', lat: 95, lon: 0 }, gap: 6 });
     expect(loadSettings()).toMatchObject({ spotHeading: null, rate: 1, length: 'medium', spot: null, gap: 6 });
   });
+
+  it('reads "wait for movement" saved under its old name', () => {
+    save({ waitForMovement: false });
+    expect(loadSettings()).toMatchObject({ shouldWaitForMovement: false });
+    save({ waitForMovement: false, shouldWaitForMovement: true });
+    expect(loadSettings()).toMatchObject({ shouldWaitForMovement: true });
+  });
 });

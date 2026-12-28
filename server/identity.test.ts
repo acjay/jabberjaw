@@ -46,16 +46,16 @@ describe('identify without checking the sign-in', () => {
   it("takes the email Access adds, or 'local' without one", async () => {
     expect(await identify(request({ 'Cf-Access-Authenticated-User-Email': 'Sis@Example.com' }))).toEqual({
       id: 'sis@example.com',
-      admin: true,
+      isAdmin: true,
     });
-    expect(await identify(request())).toEqual({ id: 'local', admin: true });
+    expect(await identify(request())).toEqual({ id: 'local', isAdmin: true });
   });
 
   it('makes only the listed people admins, once there are any', async () => {
     settings.JABBERJAW_ADMINS = 'me@example.com, other@example.com';
     const email = (address: string) => request({ 'Cf-Access-Authenticated-User-Email': address });
-    expect((await identify(email('ME@example.com'))).admin).toBe(true);
-    expect((await identify(email('sis@example.com'))).admin).toBe(false);
+    expect((await identify(email('ME@example.com'))).isAdmin).toBe(true);
+    expect((await identify(email('sis@example.com'))).isAdmin).toBe(false);
   });
 });
 

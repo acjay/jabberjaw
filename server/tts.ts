@@ -5,7 +5,7 @@
 import { env } from 'cloudflare:workers';
 
 /** Whether server speech is set up: the app offers it only then. */
-export const ttsAvailable = () => !!env.OPENAI_API_KEY;
+export const isTtsAvailable = () => !!env.OPENAI_API_KEY;
 
 /** The voices the app offers. An unknown one falls back to the first. */
 export const TTS_VOICES: [string, ...string[]] = [
