@@ -41,6 +41,9 @@ data class TripState(
     val text: String = "",
     val error: String = "",
     val storiesTold: Int = 0,
+
+    /** The trip stopped because the server wants a sign-in: the screen opens one. */
+    val needsSignIn: Boolean = false,
 )
 
 /**
@@ -55,6 +58,11 @@ class TripService : Service() {
     companion object {
         private val mutableState = MutableStateFlow(TripState())
         val state: StateFlow<TripState> = mutableState.asStateFlow()
+
+        /** The sign-in the state asked for has been opened. */
+        fun signInOpened() {
+            mutableState.value = mutableState.value.copy(needsSignIn = false)
+        }
 
         private const val CHANNEL = "trip"
         private const val NOTIFICATION = 1
@@ -133,7 +141,12 @@ class TripService : Service() {
     private suspend fun run() {
         while (latest == null) delay(500)
 
-        keepsTrips = runCatching { api.startTrip(tripStart()) }.getOrDefault(false)
+        keepsTrips = try {
+            api.startTrip(tripStart())
+        } catch (error: ApiException) {
+            if (error.needsSignIn) return stopFor(error)
+            false
+        }
 
         // How many stories this trip has told. A try that told nothing does not count.
         var number = 0
@@ -143,11 +156,25 @@ class TripService : Service() {
                 delay(GAP_MS)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (error: ApiException) {
+                // Trying again won't help these: say why, and stop.
+                if (error.needsSignIn || error.overLimit) return stopFor(error)
+                tryAgainSoon(error)
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(status = "Trying again soon", error = error.message ?: "$error")
-                delay(15_000)
+                tryAgainSoon(error)
             }
         }
+    }
+
+    private suspend fun tryAgainSoon(error: Exception) {
+        mutableState.value = mutableState.value.copy(status = "Trying again soon", error = error.message ?: "$error")
+        delay(15_000)
+    }
+
+    /** Ends the trip, saying why: a sign-in is needed, or today's limit is used up. */
+    private fun stopFor(error: ApiException) {
+        stopSelf()
+        mutableState.value = mutableState.value.copy(error = error.message.orEmpty(), needsSignIn = error.needsSignIn)
     }
 
     /**

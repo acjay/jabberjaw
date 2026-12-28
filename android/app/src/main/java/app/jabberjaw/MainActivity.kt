@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private val modes = listOf("auto" to "Tell from speed", "driving" to "Driving", "walking" to "Walking")
     private var voices = listOf("device" to "This phone's voice")
 
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -47,13 +48,16 @@ class MainActivity : Activity() {
 
         findViewById<Button>(R.id.startStop).setOnClickListener {
             saveTyped()
-            if (TripService.state.value.running) TripService.stop(this) else startTrip()
+            if (TripService.state.value.running) TripService.stop(this) else checkSignInThenStart()
         }
 
         findViewById<Button>(R.id.openWeb).setOnClickListener {
             saveTyped()
             startActivity(Intent(this, WebActivity::class.java))
         }
+
+        findViewById<TextView>(R.id.version).text =
+            "Version ${packageManager.getPackageInfo(packageName, 0).versionName}"
 
         findViewById<Button>(R.id.forget).setOnClickListener {
             settings.forgetTold()
@@ -79,6 +83,11 @@ class MainActivity : Activity() {
     }
 
     private fun show(state: TripState) {
+        if (state.needsSignIn) {
+            TripService.signInOpened()
+            signIn()
+        }
+
         findViewById<Button>(R.id.startStop).text = if (state.running) "Stop" else "Start"
         findViewById<TextView>(R.id.status).text =
             if (state.storiesTold > 0) "${state.status} · ${state.storiesTold} told" else state.status
@@ -89,6 +98,27 @@ class MainActivity : Activity() {
         findViewById<TextView>(R.id.title).text = state.title
         findViewById<TextView>(R.id.subject).text = state.subject
         findViewById<TextView>(R.id.text).text = state.text
+    }
+
+    /**
+     * Asks the server something small first, so a missing or expired sign-in opens the sign-in page
+     * rather than starting a trip that can't tell anything.
+     */
+    private fun checkSignInThenStart() = scope.launch {
+        val signedIn = try {
+            Api(settings).capabilities()
+            true
+        } catch (error: ApiException) {
+            // Other problems, like no connection, show up in the trip, which keeps trying.
+            !error.needsSignIn
+        }
+
+        if (signedIn) startTrip() else signIn()
+    }
+
+    private fun signIn() {
+        Toast.makeText(this, "Sign in, then press Start again.", Toast.LENGTH_LONG).show()
+        startActivity(Intent(this, WebActivity::class.java).putExtra(WebActivity.SIGN_IN, true))
     }
 
     /** Starts a trip once location (and, on Android 13 and later, notifications) are allowed. */

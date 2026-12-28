@@ -12,7 +12,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** A failed request: the server's status and what it said, or why it couldn't be reached. */
-class ApiException(message: String, val status: Int = 0) : IOException(message)
+class ApiException(message: String, val status: Int = 0) : IOException(message) {
+    /** Cloudflare Access wants a sign-in: it redirects to its sign-in page, or the server can't check the one it has. */
+    val needsSignIn get() = status in 300..399 || status == 401
+
+    /** The listener has used up today's limit on new stories. */
+    val overLimit get() = status == 429
+}
 
 /**
  * The Jabberjaw API, the same one the web app uses: its spec is at `<server>/api/openapi.json`,
@@ -106,13 +112,13 @@ class Api(private val settings: Settings) {
 
             // Access answers a request without credentials by redirecting it to its sign-in page.
             if (status in 300..399) {
-                throw ApiException("$server wants you to sign in: open the web app and sign in, or set a service token.", status)
+                throw ApiException("Sign in to $server first.", status)
             }
 
             if (status !in 200..299) {
                 val said = connection.errorStream?.bufferedReader()?.readText().orEmpty()
                 val message = runCatching { JSONObject(said).optString("error") }.getOrNull().orEmpty().ifEmpty { said.take(200) }
-                throw ApiException("The server said $status: $message", status)
+                throw ApiException(if (status == 401 || status == 429) message else "The server said $status: $message", status)
             }
 
             connection
