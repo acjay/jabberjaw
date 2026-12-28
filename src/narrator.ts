@@ -15,6 +15,20 @@ import type { VoiceSettings } from './voice.ts';
 /** How often to check that the browser is still speaking (see `watchSpeech`). */
 const SPEECH_CHECK_MS = 750;
 
+/**
+ * The smallest chunk, in characters, spoken in the browser's voice: 1, so every sentence is its own
+ * chunk. Long utterances get cut off in some browsers, and speaking starts at the first sentence.
+ */
+const BROWSER_CHUNK_MIN_CHARS = 1;
+
+/**
+ * The smallest chunk, in characters, sent to the server for an OpenAI voice: a few sentences, since
+ * each chunk is one request and longer pieces sound smoother. The Android app uses the same value
+ * (`SERVER_CHUNK_MIN_CHARS` in android/app/src/main/java/app/jabberjaw/Text.kt), so both split a
+ * story into the same chunks and share its saved audio.
+ */
+const SERVER_CHUNK_MIN_CHARS = 220;
+
 type Chunk = {
   text: string;
 
@@ -87,9 +101,7 @@ export class Narrator {
   push(text: string) {
     this.buffer += text;
 
-    // Browser speech: one sentence at a time (long utterances get cut off in some browsers).
-    // Server speech: a few sentences at a time, for smoother delivery and fewer requests.
-    const minChars = this.voice.engine === 'server' ? 220 : 1;
+    const minChars = this.voice.engine === 'server' ? SERVER_CHUNK_MIN_CHARS : BROWSER_CHUNK_MIN_CHARS;
     let cut = 0;
     for (const sentenceEnd of this.buffer.matchAll(SENTENCE_END)) {
       const end = sentenceEnd.index! + sentenceEnd[0].length;
