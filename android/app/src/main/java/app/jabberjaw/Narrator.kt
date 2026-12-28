@@ -28,7 +28,7 @@ import kotlin.coroutines.resume
 class Narrator(private val context: Context, private val api: Api, private val scope: CoroutineScope) {
     private val ready = CompletableDeferred<Boolean>()
     private val tts = TextToSpeech(context) { status -> ready.complete(status == TextToSpeech.SUCCESS) }
-    private var chunker = Chunker(1)
+    private var chunker = Chunker(DEVICE_CHUNK_MIN_CHARS)
     private var queue = Channel<Deferred<Spoken>>(Channel.UNLIMITED)
     private var voice = "device"
     private var storyId: String? = null
@@ -51,7 +51,7 @@ class Narrator(private val context: Context, private val api: Api, private val s
     fun start(voice: String, storyId: String?) {
         this.voice = voice
         this.storyId = storyId
-        chunker = Chunker(if (voice == "device") 1 else 220)
+        chunker = Chunker(if (voice == "device") DEVICE_CHUNK_MIN_CHARS else SERVER_CHUNK_MIN_CHARS)
 
         // A story that failed partway never reached finish(), so its playback is still waiting.
         playback?.cancel()
