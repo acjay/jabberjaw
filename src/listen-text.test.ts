@@ -17,6 +17,12 @@ describe('spokenText', () => {
     );
   });
 
+  it("doesn't speak the line saying what the story cost", () => {
+    const story = `${SUBJECT}━━━━ The Bridge ━━━━\n\nIt stood anyway.\n\n[Cost: Opus 5.5, low effort: 900 tokens in]\n`;
+
+    expect(spokenText(story)).toBe('The Bridge.\n\nIt stood anyway.\n');
+  });
+
   it('speaks a story without a title from its start', () => {
     expect(spokenText(SUBJECT + 'Before the bridge')).toBe('Before the bridge');
   });

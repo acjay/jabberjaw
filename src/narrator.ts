@@ -50,6 +50,9 @@ export class Narrator {
   private fetches = new AbortController();
   private utterance?: SpeechSynthesisUtterance;
 
+  /** The story being told, if it's kept: its speech's cost is kept with it. Cleared by reset(). */
+  storyId?: string;
+
   constructor(public voice: VoiceSettings) {}
 
   /** Call from a user gesture (the Start button) so mobile browsers allow audio later. */
@@ -72,6 +75,7 @@ export class Narrator {
     this.ended = false;
     this.playing = false;
     this.current = undefined;
+    this.storyId = undefined;
     if (this.utterance) this.utterance.onend = this.utterance.onerror = null;
     this.utterance = undefined;
     speechSynthesis.cancel();
@@ -106,9 +110,10 @@ export class Narrator {
     this.maybeFinished();
   }
 
-  /** Speak something complete, e.g. the welcome message. */
-  say(text: string): Promise<void> {
+  /** Speak something complete, e.g. the welcome message, or a kept story (`storyId`) played again. */
+  say(text: string, storyId?: string): Promise<void> {
     this.reset();
+    this.storyId = storyId;
     this.push(text);
     this.end();
     return this.finished();
@@ -146,6 +151,12 @@ export class Narrator {
     return this.playing;
   }
 
+  /** Roughly how many words are still to be spoken: what's playing now, what's queued, and what's buffered. */
+  get wordsLeft(): number {
+    const texts = [this.current?.text ?? '', ...this.queue.map((chunk) => chunk.text), this.buffer];
+    return texts.join(' ').split(/\s+/).filter(Boolean).length;
+  }
+
   private enqueue(text: string) {
     text = text.trim();
     if (!text) return;
@@ -161,7 +172,7 @@ export class Narrator {
       const res = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, voice: this.voice.serverVoice }),
+        body: JSON.stringify({ text, voice: this.voice.serverVoice, storyId: this.storyId }),
         signal: this.fetches.signal,
       });
 

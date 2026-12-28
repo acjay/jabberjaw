@@ -2,18 +2,24 @@
  * A trip: Start begins one with GPS, a simulated route or a spot you choose; from then on, the
  * narration loop asks /api/story for a story, speaks it, rests, and asks again, until Stop.
  *
+ * The next story is asked for before the last one ends, so it's ready to go (upcoming.ts). It's
+ * aimed at where the traveler will be when it starts; if they turn out to be somewhere else by
+ * then, it's thrown away and asked for again from where they are.
+ *
  * The entry point is `Trip`. It knows nothing of the page: it keeps its state in `state`, and tells
  * subscribers when that changes (`subscribe`), so the UI can draw it (see App.tsx). Errors along
  * the way don't throw: they show up as `state.error`, and the loop tries again later.
  */
-import { distanceM } from '../shared/geo.ts';
-import type { ScoredCandidate, StoryEvent, StoryRequest, Told, TravelMode } from '../shared/types.ts';
-import { type Fix, GpsSource, type LocationSource, SimSource, SpotSource } from './location.ts';
+import { distanceM, type LatLon } from '../shared/geo.ts';
+import type { Route, ScoredCandidate, StoryRequest, Told, TravelMode } from '../shared/types.ts';
+import { type Fix, GpsSource, type LocationSource, RouteSource, SpotSource } from './location.ts';
 import { Narrator } from './narrator.ts';
 import type { VoiceSettings } from './voice.ts';
-import { ROUTES } from './routes.ts';
-import { findSpot } from './spot.ts';
+import { fetchRoute } from './route-client.ts';
+import { findSpot, placeText, type Place } from './spot.ts';
 import { addToHistory, clearHistory, firstVisit, loadHistory, type Settings } from './store.ts';
+import { TripRecord } from './trip-record.ts';
+import { aheadOf, isStale, PreparedStory } from './upcoming.ts';
 
 const WELCOME = "Welcome to Jabberjaw! Once your trip begins, I'll start telling you about the places you pass by.";
 
@@ -26,10 +32,41 @@ const RETRY_MS = 15_000;
 /** How many stories the "Heard" list shows. */
 const HISTORY_SHOWN = 30;
 
+/** Words a minute, spoken at a rate of 1: for guessing when a story will end. */
+const SPOKEN_WORDS_A_MINUTE = 160;
+
+/** Until a story has been timed, guess it takes this long from asking to its first words. */
+const FIRST_LEAD_S = 15;
+
+/** Ask this much earlier than the last story took to start, to be safe. */
+const LEAD_MARGIN_S = 5;
+
+/** The trail gets a new point each time the traveler has gone this far from the last one. */
+const TRAIL_STEP_M = 15;
+
 export type Phase = 'off' | 'waiting' | 'looking' | 'telling' | 'resting';
 
 /** The story being told, or the last one told. */
 export type NowTelling = { subject: string; title: string; transcript: string };
+
+/** A story told on this trip, and where: for showing on the trip's map. */
+export type TripStory = {
+  /** The story's id, as it's kept on the server. */
+  id: string;
+  number: number;
+  title: string;
+  subject: ScoredCandidate;
+
+  /** Where the traveler was when it started, when, and the trail's length then. */
+  startedAt: LatLon;
+  startedTime: number;
+  startTrail: number;
+
+  /** Where they were when it ended or was skipped, when, and the trail's length then; unset while it's told. */
+  endedAt?: LatLon;
+  endedTime?: number;
+  endTrail?: number;
+};
 
 /** Everything the page shows about the trip. A new object each time anything changes. */
 export type TripState = {
@@ -46,6 +83,16 @@ export type TripState = {
 
   /** Where the "spot" source is, once found. */
   spotLabel?: string;
+
+  /** The route a "trip" is traveling, once found. */
+  route?: Route;
+
+  /** Where the next story, already asked for, is aimed. */
+  nextAim?: LatLon;
+
+  /** Where the traveler has been on this trip, a point every 15 m or so, and the stories told along it. */
+  trail: LatLon[];
+  stories: TripStory[];
 
   /** The last story request's surroundings: where, and what could be talked about. */
   placeLine: string;
@@ -69,6 +116,15 @@ export class Trip {
   /** Each Start begins a new session; a loop from an earlier session quietly exits. */
   private session = 0;
 
+  /** The next story, asked for ahead of time. */
+  private upcoming?: PreparedStory;
+
+  /** This trip, as it's kept on the server. */
+  private record?: TripRecord;
+
+  /** How long, in seconds, the last story took from asking to its title: how early to ask for the next. */
+  private leadS = FIRST_LEAD_S;
+
   /** A subject the listener picked in the debug panel, to be told next. */
   private requestedSubject?: string;
   private wakeLock?: WakeLockSentinel;
@@ -82,6 +138,8 @@ export class Trip {
       mode: 'walking',
       placeLine: '',
       candidates: [],
+      trail: [],
+      stories: [],
       history: loadHistory().slice(0, HISTORY_SHOWN),
     };
     this.state.mode = this.travelMode();
@@ -115,7 +173,7 @@ export class Trip {
     this.narrator.unlock(); // must happen inside the click
     this.recentFixes = [];
     this.storyAbort = new AbortController();
-    this.update({ error: undefined, paused: false, startFix: undefined });
+    this.update({ error: undefined, paused: false, startFix: undefined, trail: [], stories: [] });
     const mySession = ++this.session;
 
     // Stopped while finding the spot, or it couldn't be found.
@@ -123,6 +181,14 @@ export class Trip {
     if (!found || mySession !== this.session) return;
 
     this.source = found;
+    this.record = new TripRecord({
+      startedAt: Date.now(),
+      source: this.settings.source,
+      mode: this.travelMode(),
+      label: this.tripLabel(),
+    });
+    await this.record.started;
+    if (mySession !== this.session) return;
     this.source.start(this.onFix, (message) => {
       this.update({ error: message });
       this.stop();
@@ -137,9 +203,12 @@ export class Trip {
   };
 
   stop = () => {
+    if (this.record && this.state.phase !== 'off') this.saveRecord(Date.now());
+
     this.session++; // ends this session's loop, and a start still finding its spot
     this.setPhase('off');
     this.storyAbort.abort();
+    this.dropUpcoming();
     this.narrator.reset();
     this.source?.stop();
     this.source = undefined;
@@ -171,6 +240,7 @@ export class Trip {
     if (this.state.phase === 'off') return;
 
     this.requestedSubject = subjectId;
+    this.dropUpcoming();
     this.skip();
     this.wakeUp();
   };
@@ -206,6 +276,8 @@ export class Trip {
     // At a spot, the map's choice of walking or driving is the mode.
     if (this.settings.source === 'spot') return this.settings.spotMode;
 
+    if (this.settings.source === 'trip') return this.settings.tripMode;
+
     if (this.settings.mode !== 'auto') return this.settings.mode;
 
     // Driving if we've gone faster than a brisk jog at any point in the last minute.
@@ -218,10 +290,21 @@ export class Trip {
 
   /** The source the settings ask for, or none if the spot to try can't be found. */
   private async locationSource(): Promise<LocationSource | undefined> {
-    const route = ROUTES.find((simulated) => simulated.id === this.settings.source);
-    if (route) return new SimSource(route, this.settings.simSpeedup);
+    if (this.settings.source === 'gps') return new GpsSource();
 
-    if (this.settings.source !== 'spot') return new GpsSource();
+    if (this.settings.source === 'trip') {
+      this.setPhase('looking', 'Finding the route…');
+      try {
+        const { tripFrom, tripTo, tripMode } = this.settings;
+        const route = await fetchRoute(tripFrom, tripTo, tripMode);
+        this.update({ route });
+        return new RouteSource(route, this.settings.simSpeedup);
+      } catch (error) {
+        this.update({ error: error instanceof Error ? error.message : String(error) });
+        this.stop();
+        return undefined;
+      }
+    }
 
     this.setPhase('looking', 'Finding the spot…');
     let spot;
@@ -234,13 +317,18 @@ export class Trip {
     }
 
     this.update({ spotLabel: spot.label });
-    const heading = this.settings.spotHeading === '' ? undefined : Number(this.settings.spotHeading);
+    const heading = this.settings.spotHeading ?? undefined;
     return new SpotSource(spot, this.settings.spotMode, heading, this.settings.spotSpeed);
   }
 
   private onFix = (next: Fix) => {
     this.recentFixes = [...this.recentFixes.filter((recent) => next.time - recent.time < 60_000), next];
-    this.update({ fix: next, startFix: this.state.startFix ?? next });
+    const last = this.state.trail[this.state.trail.length - 1];
+    const trail =
+      !last || distanceM(last, next) >= TRAIL_STEP_M
+        ? [...this.state.trail, { lat: next.lat, lon: next.lon }]
+        : this.state.trail;
+    this.update({ fix: next, startFix: this.state.startFix ?? next, trail });
     if (this.state.phase === 'waiting' && this.hasMoved()) this.wakeUp();
   };
 
@@ -265,6 +353,7 @@ export class Trip {
       try {
         ok = await this.tellStory(signal, subjectId);
       } catch (error) {
+        this.markEnd();
         if (!signal.aborted) {
           this.update({ error: `Couldn't get a story: ${error instanceof Error ? error.message : error}` });
         }
@@ -295,34 +384,30 @@ export class Trip {
     const fix = this.state.fix;
     if (!fix || signal.aborted) return false;
 
-    this.setPhase('looking');
+    // The story asked for ahead of time, if it's aimed near enough to where the traveler is now.
+    let story = this.upcoming;
+    this.upcoming = undefined;
+    this.update({ nextAim: undefined });
+    if (story && (subjectId || story.aborted || isStale(story.askedFrom, story.aim, fix))) {
+      story.abort();
+      story = undefined;
+    }
+
+    if (!story) {
+      this.setPhase('looking');
+      story = new PreparedStory(this.storyRequest(fix, fix, subjectId), fix);
+    }
+
     this.narrator.reset();
-
-    const request: StoryRequest = {
-      position: { lat: fix.lat, lon: fix.lon },
-      heading: fix.heading,
-      speed: fix.speed,
-      mode: this.travelMode(),
-      length: this.settings.length,
-      styleNotes: this.settings.styleNotes,
-      told: loadHistory().slice(0, 40),
-      subjectId,
-    };
-
-    const response = await fetch('/api/story', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-      signal,
-    });
-
-    if (!response.ok || !response.body) throw new Error(`server said ${response.status}`);
+    const prepared = story;
+    this.narrator.storyId = prepared.request.tripId ? prepared.request.storyId : undefined;
+    signal.addEventListener('abort', () => prepared.abort(), { once: true });
 
     let subject: ScoredCandidate | undefined;
     let told = false;
     let failed = false;
 
-    for await (const event of readEvents(response.body, signal)) {
+    for await (const event of prepared.events()) {
       switch (event.type) {
         case 'context':
           this.update({ placeLine: event.placeLine, candidates: event.candidates, chosenId: undefined });
@@ -340,6 +425,8 @@ export class Trip {
           });
           this.updateMediaSession(event.title, subject?.name);
           if (subject) {
+            this.markStart(prepared.request.storyId ?? crypto.randomUUID(), event.title, subject);
+
             // Counted as told as soon as it starts: a skipped story shouldn't come straight back.
             addToHistory({ subjectId: subject.id, subjectName: subject.name, title: event.title, at: Date.now() });
             this.update({ history: loadHistory().slice(0, HISTORY_SHOWN) });
@@ -359,11 +446,120 @@ export class Trip {
       }
     }
 
-    if (signal.aborted) return false;
+    if (signal.aborted) {
+      this.markEnd();
+      return false;
+    }
+
+    if (prepared.titleAt) this.leadS = (prepared.titleAt - prepared.askedAt) / 1000 + LEAD_MARGIN_S;
 
     this.narrator.end();
-    await Promise.race([this.narrator.finished(), new Promise((resolve) => signal.addEventListener('abort', resolve))]);
+    let finished = false;
+    void this.narrator.finished().then(() => (finished = true));
+    while (!finished && !signal.aborted) {
+      // Near the end, ask for the next story, so it's ready when this one finishes.
+      if (!this.upcoming && !this.state.paused && this.secondsLeft() <= this.leadS) this.prepareNext();
+
+      await sleep(500, signal);
+    }
+
+    this.markEnd();
     return told && !failed;
+  }
+
+  /** Puts a story on the trip's map, starting where the traveler is now. */
+  private markStart(id: string, title: string, subject: ScoredCandidate) {
+    const fix = this.state.fix;
+    if (!fix) return;
+
+    const story: TripStory = {
+      id,
+      number: this.state.stories.length + 1,
+      title,
+      subject,
+      startedAt: { lat: fix.lat, lon: fix.lon },
+      startedTime: Date.now(),
+      startTrail: this.state.trail.length,
+    };
+    this.update({ stories: [...this.state.stories, story] });
+  }
+
+  /** Marks where the story being told ended (or was skipped). */
+  private markEnd() {
+    const fix = this.state.fix;
+    const last = this.state.stories[this.state.stories.length - 1];
+    if (!fix || !last || last.endedAt) return;
+
+    const ended = {
+      ...last,
+      endedAt: { lat: fix.lat, lon: fix.lon },
+      endedTime: Date.now(),
+      endTrail: this.state.trail.length,
+    };
+    this.update({ stories: [...this.state.stories.slice(0, -1), ended] });
+    this.saveRecord();
+  }
+
+  /** Sends the trip so far to be kept: its trail and where its stories were told. */
+  private saveRecord(endedAt?: number) {
+    const stories = this.state.stories.map((story) => ({
+      id: story.id,
+      number: story.number,
+      startedAt: story.startedTime,
+      startedPos: story.startedAt,
+      endedAt: story.endedTime,
+      endedPos: story.endedAt,
+    }));
+    void this.record?.update(this.state.trail, stories, endedAt);
+  }
+
+  /** What the trip is called in the list of past trips. */
+  private tripLabel(): string {
+    const { source, spot, tripFrom, tripTo } = this.settings;
+    const named = (place: Place | null) => (place ? placeText(place) : '?');
+    if (source === 'spot') return `At ${this.state.spotLabel ?? named(spot)}`;
+
+    if (source === 'trip') return `${named(tripFrom)} to ${named(tripTo)}`;
+
+    return `Live, ${new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`;
+  }
+
+  /** Roughly how long the story being told has left to speak, in seconds. */
+  private secondsLeft(): number {
+    return (this.narrator.wordsLeft / (SPOKEN_WORDS_A_MINUTE * this.settings.rate)) * 60;
+  }
+
+  /** Asks for the next story now, aimed at where the traveler will be when it starts. */
+  private prepareNext() {
+    const fix = this.state.fix;
+    if (!fix) return;
+
+    const seconds = this.secondsLeft() + this.settings.gap;
+    const aim = this.source?.ahead?.(seconds) ?? aheadOf(fix, seconds);
+    this.upcoming = new PreparedStory(this.storyRequest(fix, aim), fix);
+    this.update({ nextAim: aim });
+  }
+
+  private dropUpcoming() {
+    this.upcoming?.abort();
+    this.upcoming = undefined;
+    this.update({ nextAim: undefined });
+  }
+
+  /** What to ask /api/story for: a story at `at`, for a traveler moving as at `fix`. */
+  private storyRequest(fix: Fix, at: LatLon, subjectId?: string): StoryRequest {
+    return {
+      position: { lat: at.lat, lon: at.lon },
+      heading: fix.heading,
+      speed: fix.speed,
+      mode: this.travelMode(),
+      length: this.settings.length,
+      styleNotes: this.settings.styleNotes,
+      told: loadHistory().slice(0, 40),
+      subjectId,
+      tripId: this.record?.tripId,
+      storyId: crypto.randomUUID(),
+    };
   }
 
   // -------------------------------------------------------------------------------------------
@@ -399,33 +595,12 @@ const sleep = (ms: number, signal: AbortSignal) =>
     signal.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
   });
 
-/** The story stream's events, one JSON object a line, until it ends or the signal aborts. */
-async function* readEvents(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  try {
-    while (!signal.aborted) {
-      const { value, done } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      let newline;
-      while ((newline = buffer.indexOf('\n')) >= 0) {
-        const line = buffer.slice(0, newline).trim();
-        buffer = buffer.slice(newline + 1);
-        if (line) yield JSON.parse(line) as StoryEvent;
-      }
-    }
-  } catch (error) {
-    if (!signal.aborted) throw error;
-  }
-}
-
 function describeSubject(subject: ScoredCandidate): string {
   const kind =
     subject.kind === 'wikipedia'
       ? subject.description
-      : `the ${subject.kind} you're ${subject.kind === 'road' ? 'on' : 'in'}`;
+      : subject.kind === 'person'
+        ? `${subject.description ?? 'someone'} connected to ${subject.connectedTo}`
+        : `the ${subject.kind} you're ${subject.kind === 'road' ? 'on' : 'in'}`;
   return [subject.name, kind].filter(Boolean).join(' · ');
 }

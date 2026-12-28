@@ -23,15 +23,27 @@
 
   "observability": { "enabled": true },
 
+  // Past trips and their stories (server/history.ts), in a database made in the dashboard. Preview
+  // builds need its id: they don't create a database given only a name. The Worker makes its tables.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "jabberjaw", "database_id": "378c2ca7-a668-4826-bbe7-05b38d01352e" },
+  ],
+
+  // One bucket, made in the dashboard and bound by its name alone, under two bindings:
+  //  - AUDIO: spoken audio, kept so the same words in the same voice aren't paid for twice
+  //    (server/speech-cache.ts);
+  //  - DOWNLOADS: the Android app's builds (server/android.ts), which GitHub Actions puts under
+  //    downloads/.
+  "r2_buckets": [
+    { "binding": "AUDIO", "bucket_name": "jabberjaw-audio" },
+    { "binding": "DOWNLOADS", "bucket_name": "jabberjaw-audio" },
+  ],
+
   // Production at https://jabberjaw.alanjay1.workers.dev, and each branch's preview at
   // https://<branch>-jabberjaw.alanjay1.workers.dev. A custom domain can be added later
   // (see docs/hosting.md).
   "workers_dev": true,
   "preview_urls": true,
-
-  // The Android app's builds (server/android.ts), which GitHub Actions puts under downloads/ in the
-  // bucket that also keeps spoken audio, made in the dashboard.
-  "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "jabberjaw-audio" }],
 
   // Settings for `wrangler preview` (Worker Previews, the preview builds for branches).
   // Previews don't inherit `vars`: they get only what's here, so keep these in step with `vars`
@@ -42,6 +54,14 @@
       "JABBERJAW_EFFORT": "low",
       "OPENAI_TTS_MODEL": "gpt-4o-mini-tts",
     },
-    "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "jabberjaw-audio" }],
+
+    // The same database as production, so trips taken on a preview build are kept with the rest.
+    "d1_databases": [
+      { "binding": "DB", "database_name": "jabberjaw", "database_id": "378c2ca7-a668-4826-bbe7-05b38d01352e" },
+    ],
+    "r2_buckets": [
+      { "binding": "AUDIO", "bucket_name": "jabberjaw-audio" },
+      { "binding": "DOWNLOADS", "bucket_name": "jabberjaw-audio" },
+    ],
   },
 }

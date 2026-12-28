@@ -9,5 +9,7 @@ export default defineConfig({
   plugins: [react(), cloudflare()],
 
   // Two pages: the app, and the "Read it aloud" page that /api/playground links to.
-  environments: { client: { build: { rollupOptions: { input: { app: 'index.html', listen: 'listen.html' } } } } },
+  environments: {
+    client: { build: { rollupOptions: { input: { app: 'index.html', listen: 'listen.html' } } } },
+  },
 });
