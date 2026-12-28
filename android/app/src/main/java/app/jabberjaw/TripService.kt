@@ -148,6 +148,7 @@ class TripService : Service() {
             false
         }
 
+        // How many stories this trip has told. A try that told nothing does not count.
         var number = 0
         while (true) {
             try {
@@ -176,7 +177,13 @@ class TripService : Service() {
         mutableState.value = mutableState.value.copy(error = error.message.orEmpty(), needsSignIn = error.needsSignIn)
     }
 
-    /** Asks for a story where the listener is, speaks it, and notes it. False if nothing was told. */
+    /**
+     * Asks for a story where the listener is, speaks it, and notes it. False if nothing was told.
+     *
+     * `number` is this story's place in the trip, counting from 1: one more than the stories told so
+     * far. It is saved with the story's playback (as in the web app's `StoryPlayback`), so Past trips
+     * can list the stories in the order they were heard.
+     */
     private suspend fun tellOne(number: Int): Boolean {
         val fix = latest!!
         val storyId = UUID.randomUUID().toString()
@@ -267,7 +274,10 @@ class TripService : Service() {
 
     private fun point(location: Location) = JSONObject().put("lat", location.latitude).put("lon", location.longitude)
 
-    @SuppressLint("MissingPermission") // MainActivity asks for location before starting the trip.
+    // Lint cannot see that MainActivity only starts the trip once location is granted, so it would
+    // warn that this call can fail without it. Android ends the app's process if the permission is
+    // revoked later, so the service never runs without it.
+    @SuppressLint("MissingPermission")
     private fun listenForLocation() {
         val manager = getSystemService(LOCATION_SERVICE) as LocationManager
         for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {

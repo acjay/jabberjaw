@@ -22,7 +22,8 @@ import kotlin.coroutines.resume
  * If an OpenAI chunk fails, it's spoken in Android's voice instead.
  *
  * Use: `start(voice, storyId)`, then `push` text as it arrives, then `finish()`, which returns
- * once everything has been spoken. Cancelling the calling coroutine stops it.
+ * once everything has been spoken. Playing starts as soon as the first chunk is ready, while the
+ * rest of the text is still arriving. `stop()`, or cancelling the scope it was given, stops it.
  */
 class Narrator(private val context: Context, private val api: Api, private val scope: CoroutineScope) {
     private val ready = CompletableDeferred<Boolean>()
@@ -32,6 +33,14 @@ class Narrator(private val context: Context, private val api: Api, private val s
     private var voice = "device"
     private var storyId: String? = null
     private var player: MediaPlayer? = null
+
+    /**
+     * The coroutine that plays the current story's chunks in order, as each is ready. It ends once
+     * `finish()` has closed the queue and the last chunk has played. It is a `Deferred` rather than
+     * a plain `Job` so that an error while playing reaches `finish()`'s caller instead of crashing
+     * the app.
+     */
+    private var playback: Deferred<Unit>? = null
 
     /** A chunk, ready to play: an MP3 from the server, or text for Android's voice. */
     private sealed class Spoken {
@@ -43,7 +52,12 @@ class Narrator(private val context: Context, private val api: Api, private val s
         this.voice = voice
         this.storyId = storyId
         chunker = Chunker(if (voice == "device") 1 else 220)
-        queue = Channel(Channel.UNLIMITED)
+
+        // A story that failed partway never reached finish(), so its playback is still waiting.
+        playback?.cancel()
+        val chunks = Channel<Deferred<Spoken>>(Channel.UNLIMITED)
+        queue = chunks
+        playback = scope.async { for (chunk in chunks) play(chunk.await()) }
     }
 
     fun push(text: String) = chunker.push(text).forEach(::enqueue)
@@ -52,11 +66,12 @@ class Narrator(private val context: Context, private val api: Api, private val s
     suspend fun finish() {
         chunker.end().forEach(::enqueue)
         queue.close()
-        for (chunk in queue) play(chunk.await())
+        playback?.await()
     }
 
     fun stop() {
         queue.cancel()
+        playback?.cancel()
         tts.stop()
         player?.release()
         player = null
