@@ -20,7 +20,7 @@ import {
   Mode,
   PlaceSchema,
   Radius,
-  ScoredCandidateSchema,
+  ScoresSchema,
   StoryEffort,
   StoryModel,
   ToldIds,
@@ -140,22 +140,7 @@ const scoresRoute = createRoute({
       description: 'The scored candidates',
       content: {
         'application/json': {
-          schema: z.object({
-            input: z.object({
-              at: LatLonSchema,
-              mode: Mode,
-              heading: z.number().nullable(),
-              speedMps: z.number(),
-              radiusM: z.number(),
-              told: z.array(z.string()),
-              isJittered: z.boolean(),
-            }),
-            place: z.string(),
-            picked: z.string().nullable(),
-            candidates: z.array(
-              ScoredCandidateSchema.extend({ background: z.string(), prompt: z.string(), story: z.string() }),
-            ),
-          }),
+          schema: ScoresSchema,
         },
       },
     },

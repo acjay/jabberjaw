@@ -7,7 +7,7 @@
  * Only the title and the story are spoken, not the lines on the subject (src/listen-text.ts).
  * A failed request shows its error on the page.
  */
-import type { Capabilities } from '../shared/types.ts';
+import { fetchCapabilities } from './responses.ts';
 import { spokenText } from './listen-text.ts';
 import { Narrator } from './narrator.ts';
 
@@ -21,9 +21,8 @@ const narrator = new Narrator({ engine: 'browser', rate: 1, serverVoice: 'ash' }
 let storyRequest: AbortController | undefined;
 
 // Offer the OpenAI voices when the Worker has a key for them.
-fetch('/api/capabilities')
-  .then((response) => response.json())
-  .then(({ voice }: Capabilities) => {
+fetchCapabilities()
+  .then(({ voice }) => {
     if (!voice.server) return;
 
     for (const serverVoice of voice.serverVoices) voiceSelect.add(new Option(`OpenAI: ${serverVoice}`, serverVoice));

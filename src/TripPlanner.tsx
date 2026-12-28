@@ -22,7 +22,8 @@ import {
   MPH_PER_METER_PER_SECOND,
 } from '../shared/geo.ts';
 import { describeConfig, type Effort, EFFORTS, STORY_MODELS } from '../shared/models.ts';
-import type { Capabilities, Route, RouteStep } from '../shared/types.ts';
+import type { Route, RouteStep } from '../shared/types.ts';
+import { fetchCapabilities } from './responses.ts';
 import type { Settings } from './store.ts';
 import { DEFAULT_PLAN, lineBetween, type PlannedStory as Planned, planTrip } from './trip-plan.ts';
 import {
@@ -143,12 +144,8 @@ export function TripPlanner({ settings, route, stories, setStories, selected, on
 
   // The deployment's own model and effort, for the first version when the address names none.
   useEffect(() => {
-    fetch('/api/capabilities')
-      .then((response) => response.json())
-      .then(
-        ({ story }: Capabilities) =>
-          story && setDefaultConfig({ model: story.defaultModel, effort: story.defaultEffort }),
-      )
+    fetchCapabilities()
+      .then(({ story }) => story && setDefaultConfig({ model: story.defaultModel, effort: story.defaultEffort }))
       .catch(() => {});
   }, []);
 

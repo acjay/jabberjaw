@@ -9,7 +9,9 @@ import { divIcon, latLngBounds } from 'leaflet';
 import { useEffect, useState } from 'react';
 import { CircleMarker, GeoJSON, MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet';
 import type { LatLon } from '../shared/geo.ts';
+import { AreaSchema } from '../shared/schemas.ts';
 import type { Area, AreaKind } from '../shared/types.ts';
+import { getJson } from './responses.ts';
 import type { TripStory } from './trip.ts';
 
 /** What the map needs of a story: where it was told, and what about. */
@@ -155,9 +157,9 @@ function useArea(story?: MapStory): Area | undefined {
     const controller = new AbortController();
     const { lat, lon } = wanted.startedAt;
     const query = new URLSearchParams({ at: `${lat},${lon}`, kind: wanted.subject.kind, name: wanted.subject.name });
-    fetch(`/api/area?${query}`, { signal: controller.signal })
-      .then((response) => (response.ok ? response.json() : undefined))
-      .then((found?: Area) => found && setArea(found))
+    // No outline (a 404) or a failed lookup just leaves the map without one.
+    getJson(`/api/area?${query}`, AreaSchema, 'The outline', controller.signal)
+      .then(setArea)
       .catch(() => {});
     return () => controller.abort();
   }, [wanted?.number, wanted?.subject.id]);

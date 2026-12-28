@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { distanceM, METERS_PER_MILE, MPH_PER_METER_PER_SECOND } from '../shared/geo.ts';
 import type { Capabilities, ScoredCandidate } from '../shared/types.ts';
+import { fetchCapabilities } from './responses.ts';
 import { settingSetter } from './setting.ts';
 import { placeText } from './spot.ts';
 import { saveSettings, type Settings } from './store.ts';
@@ -29,10 +30,9 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
   const [capabilities, setCapabilities] = useState(NO_CAPABILITIES);
 
   useEffect(() => {
-    fetch('/api/capabilities')
-      .then((response) => response.json())
+    fetchCapabilities()
       .catch(() => NO_CAPABILITIES)
-      .then((answer: Capabilities) => {
+      .then((answer) => {
         setCapabilities(answer);
 
         // Not saved: the OpenAI voice may work again on another deployment.

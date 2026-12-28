@@ -8,6 +8,8 @@
  */
 import type { Effort } from '../shared/models.ts';
 import type { ScoredCandidate, StoryLength, StoryRequest, StoryUsage, Told, TravelMode } from '../shared/types.ts';
+import { ScoresSchema } from '../shared/schemas.ts';
+import { getJson } from './responses.ts';
 import { readEvents, serverRefusal } from './story-events.ts';
 import type { Moment, TellAt, Telling } from './trip-plan.ts';
 
@@ -38,11 +40,8 @@ export function subjectsOnly({ mode }: TellerOptions): TellAt {
     });
     if (moment.heading !== undefined) query.set('heading', String(moment.heading));
 
-    const response = await fetch(`/api/playground/scores?${query}`, { signal });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error ?? `The server said ${response.status}.`);
-
-    const best: (ScoredCandidate & Record<string, unknown>) | undefined = data.candidates[0];
+    const data = await getJson(`/api/playground/scores?${query}`, ScoresSchema, 'The scores', signal);
+    const best = data.candidates[0];
     if (!best) return { placeLine: data.place, error: 'Nothing nearby to talk about.' };
 
     // Drop the playground's links to the other steps: only the candidate is wanted.

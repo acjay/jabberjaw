@@ -4,7 +4,8 @@
  * no route between them.
  */
 import type { Route, TravelMode } from '../shared/types.ts';
-import { errorMessage, readResponse, RouteResponse } from './responses.ts';
+import { RouteSchema } from '../shared/schemas.ts';
+import { errorMessage, readResponse } from './responses.ts';
 import { findSpot, type Place } from './spot.ts';
 
 export async function fetchRoute(
@@ -19,5 +20,5 @@ export async function fetchRoute(
   const response = await fetch(`/api/route?${query}`, { signal });
   if (!response.ok) throw new Error((await errorMessage(response)) ?? `Couldn't find a route (${response.status}).`);
 
-  return readResponse(response, RouteResponse, 'The route');
+  return readResponse(response, RouteSchema, 'The route');
 }

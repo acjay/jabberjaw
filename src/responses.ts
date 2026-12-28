@@ -1,31 +1,14 @@
 /**
- * Schemas for reading the Worker's answers in the app, so a response that isn't what the app
- * expects fails with a message that names the field, rather than being cast and breaking later.
- * The Worker's own schemas (server/schemas.ts) generate its OpenAPI spec; these check the same
- * shapes without loading the OpenAPI library into the app.
+ * Reading the Worker's answers in the app with the shared schemas (shared/schemas.ts), so an answer
+ * that isn't what the app expects fails with a message that names the field, rather than being
+ * cast and breaking later.
  */
 import { z } from 'zod';
-import type { LatLon } from '../shared/geo.ts';
-import type { Route, Spot } from '../shared/types.ts';
-
-const LatLonResponse = z.object({ lat: z.number(), lon: z.number() }) satisfies z.ZodType<LatLon>;
-
-/** A place found by GET /api/geocode. */
-export const SpotResponse = LatLonResponse.extend({ label: z.string() }) satisfies z.ZodType<Spot>;
-
-/** A route from GET /api/route. */
-export const RouteResponse = z.object({
-  mode: z.enum(['driving', 'walking']),
-  distanceM: z.number(),
-  durationS: z.number(),
-  points: z.array(LatLonResponse.extend({ t: z.number(), d: z.number() })),
-  steps: z.array(
-    z.object({ instruction: z.string(), road: z.string(), location: LatLonResponse, t: z.number(), d: z.number() }),
-  ),
-}) satisfies z.ZodType<Route>;
+import { CapabilitiesSchema } from '../shared/schemas.ts';
+import type { Capabilities } from '../shared/types.ts';
 
 /** The body of a failed request: a sentence to show, when the Worker gives one. */
-export const ErrorResponse = z.object({ error: z.string() });
+const ErrorResponse = z.object({ error: z.string() });
 
 /**
  * Reads a response's JSON with a schema. Throws with `what` and the first field that doesn't fit,
@@ -50,3 +33,23 @@ export async function errorMessage(response: Response): Promise<string | undefin
 
   return parsed.success ? parsed.data.error : undefined;
 }
+
+/**
+ * GETs JSON and reads it with a schema. Throws with the Worker's sentence when it turns the
+ * request down, or else its status; and as readResponse does when the answer doesn't fit.
+ */
+export async function getJson<Output>(
+  url: string,
+  schema: z.ZodType<Output>,
+  what: string,
+  signal?: AbortSignal,
+): Promise<Output> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error((await errorMessage(response)) ?? `The server said ${response.status}.`);
+
+  return readResponse(response, schema, what);
+}
+
+/** What the deployment can do (GET /api/capabilities). */
+export const fetchCapabilities = (): Promise<Capabilities> =>
+  getJson('/api/capabilities', CapabilitiesSchema, "The deployment's capabilities");

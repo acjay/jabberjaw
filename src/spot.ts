@@ -4,7 +4,8 @@
  */
 import type { Spot } from '../shared/types.ts';
 import { withExamples } from './regex.ts';
-import { readResponse, SpotResponse } from './responses.ts';
+import { SpotSchema } from '../shared/schemas.ts';
+import { readResponse } from './responses.ts';
 
 /** A place picked for Test mode: a point on the map, or a name for the Worker to look up. */
 export type Place = { kind: 'point'; lat: number; lon: number } | { kind: 'named'; name: string };
@@ -68,5 +69,5 @@ export async function findSpot(place: Place | null): Promise<Spot> {
 
   if (!response.ok) throw new Error(`Couldn't look up “${place.name}” (${response.status}).`);
 
-  return readResponse(response, SpotResponse, `The place “${place.name}”`);
+  return readResponse(response, SpotSchema, `The place “${place.name}”`);
 }

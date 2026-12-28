@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { loadSettings } from './store.ts';
+import { loadHistory, loadSettings } from './store.ts';
 
 const saved = new Map<string, string>();
 globalThis.localStorage = {
@@ -61,5 +61,14 @@ describe('loadSettings', () => {
     expect(loadSettings()).toMatchObject({ shouldWaitForMovement: false });
     save({ waitForMovement: false, shouldWaitForMovement: true });
     expect(loadSettings()).toMatchObject({ shouldWaitForMovement: true });
+  });
+});
+
+describe('loadHistory', () => {
+  it('keeps the readable entries and drops the rest', () => {
+    const told = { subjectId: 'wiki:1', subjectName: 'Bridge', title: 'The bridge', at: 1 };
+    localStorage.setItem('jj.history', JSON.stringify([told, { subjectId: 2 }]));
+
+    expect(loadHistory()).toEqual([told]);
   });
 });
