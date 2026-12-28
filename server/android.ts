@@ -8,6 +8,7 @@
  */
 import { env } from 'cloudflare:workers';
 import { createRoute, type OpenAPIHono, z } from '@hono/zod-openapi';
+import type { AppEnv } from './api.ts';
 import { ErrorSchema } from './schemas.ts';
 
 const route = createRoute({
@@ -35,7 +36,7 @@ const route = createRoute({
 export const branchKey = (branch: string) => branch.toLowerCase().replace(/[^a-z0-9]/g, '-');
 
 /** The entry point: adds the download route to the app. */
-export function addAndroidRoutes(app: OpenAPIHono) {
+export function addAndroidRoutes(app: OpenAPIHono<AppEnv>): void {
   app.openapi(route, async (context) => {
     const { branch } = context.req.valid('query');
     const key = `downloads/android/${branchKey(branch)}.apk`;
