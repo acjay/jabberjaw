@@ -218,6 +218,9 @@ export type TripUpdate = {
 export type TripSummary = TripStart & {
   endedAt?: number;
 
+  /** Who took it: their email address. None for trips from before there were testers. */
+  owner?: string;
+
   /** Stories told, and what all the stories asked for on it cost, told or not. */
   storyCount: number;
   costUsd: number;
@@ -277,4 +280,26 @@ export type StoredTrip = TripSummary & {
   feedback?: Feedback;
   trail: LatLon[];
   stories: StoredStory[];
+};
+
+/** What one person's stories and speech have cost, at list prices. */
+export type PersonSpending = {
+  person: string;
+  todayUsd: number;
+  weekUsd: number;
+  totalUsd: number;
+
+  /** Stories told, on trips or not. */
+  stories: number;
+  lastAt: number;
+};
+
+/** Who's signed in, and what they've spent today against their limit. */
+export type Me = {
+  person: string;
+  admin: boolean;
+  spentTodayUsd: number;
+
+  /** Their daily limit, in US dollars: none for an admin, or when the deployment sets none. */
+  dailyLimitUsd?: number;
 };

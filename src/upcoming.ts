@@ -9,7 +9,7 @@
  */
 import { distanceM, type LatLon, travel } from '../shared/geo.ts';
 import type { StoryEvent, StoryRequest } from '../shared/types.ts';
-import { readEvents } from './story-events.ts';
+import { readEvents, serverRefusal } from './story-events.ts';
 
 /** The farthest ahead a story is aimed: past this, guessing where a traveler will be is little help. */
 const MOST_AHEAD_M = 3000;
@@ -99,7 +99,7 @@ export class PreparedStory {
         body: JSON.stringify(this.request),
         signal,
       });
-      if (!response.ok || !response.body) throw new Error(`server said ${response.status}`);
+      if (!response.ok || !response.body) throw await serverRefusal(response);
 
       for await (const event of readEvents(response.body, signal)) {
         if (event.type === 'title') this.titleAt ??= Date.now();

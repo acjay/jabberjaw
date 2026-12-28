@@ -9,6 +9,10 @@
  * - `recordSpeech` notes each time an OpenAI voice spoke part of a story, and what it cost.
  * - `saveFeedback` keeps what the listener thought of a story or a trip.
  * - `listTrips` and `getTrip` read them back, and `getTrips` all of them in full, for export.
+ * - Each trip is its owner's: the person who started it (identity.ts). A `Viewer` sees only their
+ *   own, unless they're an admin, who sees everyone's.
+ * - `recordCharge` notes what each person's stories and speech cost, trip or not, for
+ *   `spentToday` (their daily limit) and `spending` (what everyone has spent).
  *
  * The Worker makes its own tables, the first time it needs them, so a new database needs no setup.
  * Without the binding, `historyAvailable()` is false and the rest isn't called. Each throws when the
@@ -24,6 +28,7 @@ import type {
   StorySpeech,
   Feedback,
   StoryUsage,
+  PersonSpending,
   TripStart,
   TripSummary,
   TripUpdate,
@@ -92,7 +97,28 @@ const SCHEMA = [
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (kind, id)
   )`,
+
+  // What each person's stories and speech cost (kind 'story' or 'speech'), trip or not.
+  `CREATE TABLE IF NOT EXISTS charges (
+    owner TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    cost_usd REAL NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS charges_by_owner ON charges (owner, created_at)`,
 ];
+
+/**
+ * Columns added to tables made above. SQLite can't add a column only if it's missing, so each is
+ * tried on its own, and "duplicate column" means it's there already.
+ */
+const ADDED_COLUMNS = [
+  // Who started the trip. Trips from before there were testers have none: only admins see them.
+  'ALTER TABLE trips ADD COLUMN owner TEXT',
+];
+
+/** Who's looking: a person, and whether they may see everyone's trips. */
+export type Viewer = { id: string; admin: boolean };
 
 let schemaReady: Promise<unknown> | undefined;
 
@@ -101,7 +127,7 @@ async function ready(): Promise<D1Database> {
   const db = database();
   if (!db) throw new Error('This deployment has no database.');
 
-  schemaReady ??= db.batch(SCHEMA.map((statement) => db.prepare(statement))).catch((error) => {
+  schemaReady ??= makeTables(db).catch((error) => {
     schemaReady = undefined;
     throw error;
   });
@@ -109,20 +135,43 @@ async function ready(): Promise<D1Database> {
   return db;
 }
 
-export async function startTrip(trip: TripStart) {
+async function makeTables(db: D1Database) {
+  await db.batch(SCHEMA.map((statement) => db.prepare(statement)));
+  for (const statement of ADDED_COLUMNS) {
+    try {
+      await db.prepare(statement).run();
+    } catch (error) {
+      if (!String(error).includes('duplicate column')) throw error;
+    }
+  }
+}
+
+/** Starts a trip, as `owner`'s. */
+export async function startTrip(trip: TripStart, owner: string) {
   const db = await ready();
   await db
     .prepare(
-      `INSERT INTO trips (id, started_at, source, mode, label) VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO trips (id, started_at, source, mode, label, owner) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO NOTHING`,
     )
-    .bind(trip.id, trip.startedAt, trip.source, trip.mode, trip.label)
+    .bind(trip.id, trip.startedAt, trip.source, trip.mode, trip.label, owner)
     .run();
 }
 
-/** Adds what the app knows to a trip: its trail so far (replacing what was there), its stories' places, its end. */
-export async function updateTrip(id: string, update: TripUpdate) {
+/** Whether the viewer may see and change this trip: false too when there's no such trip. */
+async function maySee(db: D1Database, tripId: string, viewer: Viewer): Promise<boolean> {
+  const trip = await db.prepare('SELECT owner FROM trips WHERE id = ?').bind(tripId).first<{ owner: string | null }>();
+  return !!trip && (viewer.admin || trip.owner === viewer.id);
+}
+
+/**
+ * Adds what the app knows to a trip: its trail so far (replacing what was there), its stories'
+ * places, its end. False when there's no such trip of the viewer's.
+ */
+export async function updateTrip(id: string, update: TripUpdate, viewer: Viewer): Promise<boolean> {
   const db = await ready();
+  if (!(await maySee(db, id, viewer))) return false;
+
   const statements: D1PreparedStatement[] = [];
   if (update.trail) {
     const trail = update.trail.map(({ lat, lon }) => ({ lat: round(lat), lon: round(lon) }));
@@ -152,6 +201,7 @@ export async function updateTrip(id: string, update: TripUpdate) {
   }
 
   if (statements.length) await db.batch(statements);
+  return true;
 }
 
 /** Keeps a story the server told for a trip. */
@@ -189,6 +239,55 @@ export async function saveStory(story: {
     .run();
 }
 
+/** Notes what one of a person's stories, or part of its speech, cost. */
+export async function recordCharge(owner: string, kind: 'story' | 'speech', costUsd: number) {
+  if (!(costUsd > 0)) return;
+
+  const db = await ready();
+  await db
+    .prepare('INSERT INTO charges (owner, created_at, kind, cost_usd) VALUES (?, ?, ?, ?)')
+    .bind(owner, Date.now(), kind, costUsd)
+    .run();
+}
+
+/** Midnight UTC today, which is when a day's limit starts again. */
+export const startOfDay = (now = Date.now()) => now - (now % 86_400_000);
+
+/** What a person's stories and speech have cost since midnight UTC. */
+export async function spentToday(owner: string): Promise<number> {
+  const db = await ready();
+  const row = await db
+    .prepare('SELECT COALESCE(SUM(cost_usd), 0) AS total FROM charges WHERE owner = ? AND created_at >= ?')
+    .bind(owner, startOfDay())
+    .first<{ total: number }>();
+  return row?.total ?? 0;
+}
+
+/** What each person has spent today, in the last 7 days and in all, and when they last used it: biggest spenders first. */
+export async function spending(): Promise<PersonSpending[]> {
+  const db = await ready();
+  const today = startOfDay();
+  const week = today - 6 * 86_400_000;
+  const { results } = await db
+    .prepare(
+      `SELECT owner, SUM(CASE WHEN created_at >= ? THEN cost_usd ELSE 0 END) AS today_usd,
+              SUM(CASE WHEN created_at >= ? THEN cost_usd ELSE 0 END) AS week_usd,
+              SUM(cost_usd) AS total_usd, SUM(CASE WHEN kind = 'story' THEN 1 ELSE 0 END) AS stories,
+              MAX(created_at) AS last_at
+       FROM charges GROUP BY owner ORDER BY total_usd DESC`,
+    )
+    .bind(today, week)
+    .all<{ owner: string; today_usd: number; week_usd: number; total_usd: number; stories: number; last_at: number }>();
+  return results.map((row) => ({
+    person: row.owner,
+    todayUsd: row.today_usd,
+    weekUsd: row.week_usd,
+    totalUsd: row.total_usd,
+    stories: row.stories,
+    lastAt: row.last_at,
+  }));
+}
+
 /** Notes that part of a story was spoken, and what it cost: nothing when the audio was kept from before. */
 export async function recordSpeech(speech: {
   storyId: string;
@@ -218,19 +317,20 @@ export async function recordSpeech(speech: {
 
 /**
  * Keeps what the listener thought of a story or a trip, replacing what they said before. Returns
- * what was kept, or undefined when there's no such story or trip.
+ * what was kept, or undefined when there's no such story or trip of the viewer's.
  */
 export async function saveFeedback(
   kind: 'story' | 'trip',
   id: string,
   feedback: Omit<Feedback, 'updatedAt'>,
+  viewer: Viewer,
 ): Promise<Feedback | undefined> {
   const db = await ready();
-  const exists = await db
-    .prepare(`SELECT 1 FROM ${kind === 'story' ? 'stories' : 'trips'} WHERE id = ?`)
-    .bind(id)
-    .first();
-  if (!exists) return undefined;
+  const tripId =
+    kind === 'trip'
+      ? id
+      : (await db.prepare('SELECT trip_id FROM stories WHERE id = ?').bind(id).first<{ trip_id: string }>())?.trip_id;
+  if (!tripId || !(await maySee(db, tripId, viewer))) return undefined;
 
   const saved: Feedback = { rating: feedback.rating, note: feedback.note?.trim() || undefined, updatedAt: Date.now() };
   await db
@@ -243,8 +343,11 @@ export async function saveFeedback(
   return saved;
 }
 
-/** The latest trips, newest first, with how many stories each told and what all its stories cost. */
-export async function listTrips(limit = 100): Promise<TripSummary[]> {
+/**
+ * The viewer's latest trips (everyone's, for an admin), newest first, with how many stories each
+ * told and what all its stories cost.
+ */
+export async function listTrips(viewer: Viewer, limit = 100): Promise<TripSummary[]> {
   const db = await ready();
   const { results } = await db
     .prepare(
@@ -254,16 +357,22 @@ export async function listTrips(limit = 100): Promise<TripSummary[]> {
        FROM trips LEFT JOIN stories ON stories.trip_id = trips.id
        LEFT JOIN (SELECT story_id, SUM(cost_usd) AS cost_usd FROM speech GROUP BY story_id) AS spoken
          ON spoken.story_id = stories.id
+       WHERE ? OR trips.owner = ?
        GROUP BY trips.id ORDER BY trips.started_at DESC LIMIT ?`,
     )
-    .bind(limit)
+    .bind(viewer.admin ? 1 : 0, viewer.id, limit)
     .all<TripRow & SummaryTotals>();
   return results.map(readSummary);
 }
 
-/** A trip, with its trail and every story asked for on it, in the order they were asked for. */
-export async function getTrip(id: string): Promise<StoredTrip | undefined> {
+/**
+ * A trip, with its trail and every story asked for on it, in the order they were asked for.
+ * Undefined when there's no such trip of the viewer's.
+ */
+export async function getTrip(id: string, viewer: Viewer): Promise<StoredTrip | undefined> {
   const db = await ready();
+  if (!(await maySee(db, id, viewer))) return undefined;
+
   const [trips, stories, speech, feedback] = await db.batch([
     db.prepare('SELECT * FROM trips WHERE id = ?').bind(id),
     db.prepare('SELECT * FROM stories WHERE trip_id = ? ORDER BY created_at').bind(id),
@@ -306,11 +415,11 @@ export async function getTrip(id: string): Promise<StoredTrip | undefined> {
   };
 }
 
-/** Every trip in full, newest first, for export: at most `limit`. */
-export async function getTrips(limit = 500): Promise<StoredTrip[]> {
+/** Every trip of the viewer's in full, newest first, for export: at most `limit`. */
+export async function getTrips(viewer: Viewer, limit = 500): Promise<StoredTrip[]> {
   const trips: StoredTrip[] = [];
-  for (const summary of await listTrips(limit)) {
-    const trip = await getTrip(summary.id);
+  for (const summary of await listTrips(viewer, limit)) {
+    const trip = await getTrip(summary.id, viewer);
     if (trip) trips.push(trip);
   }
 
@@ -328,6 +437,7 @@ type TripRow = {
   mode: TripStart['mode'];
   label: string;
   trail: string;
+  owner: string | null;
 };
 
 type StoryRow = {
@@ -382,6 +492,7 @@ function readSummary(row: TripRow & SummaryTotals): TripSummary {
     source: row.source,
     mode: row.mode,
     label: row.label,
+    owner: row.owner ?? undefined,
     storyCount: row.story_count,
     costUsd: row.cost_usd,
     speechCostUsd: row.speech_cost_usd,

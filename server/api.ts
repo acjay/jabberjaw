@@ -17,10 +17,14 @@ import {
   listTrips,
   recordSpeech,
   saveFeedback,
+  spending,
+  spentToday,
   startTrip,
   updateTrip,
 } from './history.ts';
 import { addPlaygroundRoutes } from './playground.ts';
+import { dailyLimitUsd, identify, type Person } from './identity.ts';
+import { charge, overLimit } from './limits.ts';
 import { findRoute } from './route.ts';
 import {
   Id,
@@ -34,6 +38,8 @@ import {
   AreaSchema,
   At,
   CapabilitiesSchema,
+  MeSchema,
+  PersonSpendingSchema,
   describeIssues,
   ErrorSchema,
   Mode,
@@ -52,11 +58,15 @@ const TAG = 'The app';
 /** Where to look when a request isn't right. */
 const HELP = '/api/playground';
 
+/** What each request carries: who sent it (identity.ts). */
+export type AppEnv = { Variables: { person: Person } };
+
 /**
  * The entry point: the Worker hands it every /api request. A request that fails its schema
  * answers 400 with what was wrong, as does a handler's `badInput`; an unknown path answers 404.
+ * Every request is from someone: one whose Cloudflare Access sign-in can't be checked answers 401.
  */
-export const api = new OpenAPIHono({
+export const api = new OpenAPIHono<AppEnv>({
   defaultHook: (result, context) => {
     if (!result.success) return context.json({ error: describeIssues(result.error), help: HELP }, 400);
   },
@@ -72,6 +82,11 @@ api.onError((error, context) => {
 });
 
 api.notFound((context) => context.json({ error: 'No such endpoint.', help: HELP }, 404));
+
+api.use('/api/*', async (context, next) => {
+  context.set('person', await identify(context.req.raw));
+  await next();
+});
 
 // ---------------------------------------------------------------------------------------------
 // The app's own routes
@@ -134,13 +149,20 @@ api.openapi(
       // its name as one JSON document, which the stream isn't.
       200: { description: 'The story, as application/x-ndjson: one JSON event a line' },
       400: { description: 'Not a valid story request', content: { 'application/json': { schema: ErrorSchema } } },
+      429: { description: "Today's limit is used up", content: { 'application/json': { schema: ErrorSchema } } },
     },
   }),
-  (context) =>
-    context.body(storyStream(context.req.valid('json')), 200, {
+  async (context) => {
+    const person = context.get('person');
+    const refusal = await overLimit(person);
+    if (refusal) return context.json({ error: refusal, help: HELP }, 429);
+
+    const keep = (work: Promise<unknown>) => context.executionCtx.waitUntil(work);
+    return context.body(storyStream(context.req.valid('json'), person, keep), 200, {
       'Content-Type': 'application/x-ndjson',
       'Cache-Control': 'no-store',
-    }),
+    });
+  },
 );
 
 api.openapi(
@@ -196,7 +218,7 @@ api.openapi(
   async (context) => {
     if (!historyAvailable()) return context.json(NO_HISTORY, 503);
 
-    await startTrip(context.req.valid('json'));
+    await startTrip(context.req.valid('json'), context.get('person').id);
     return context.json({ ok: true as const }, 201);
   },
 );
@@ -215,13 +237,16 @@ api.openapi(
     responses: {
       200: { description: 'Kept', content: { 'application/json': { schema: z.object({ ok: z.literal(true) }) } } },
       400: { description: 'Not a valid update', content: { 'application/json': { schema: ErrorSchema } } },
+      404: { description: 'No such trip of yours', content: { 'application/json': { schema: ErrorSchema } } },
       503: Unavailable,
     },
   }),
   async (context) => {
     if (!historyAvailable()) return context.json(NO_HISTORY, 503);
 
-    await updateTrip(context.req.valid('param').id, context.req.valid('json'));
+    const kept = await updateTrip(context.req.valid('param').id, context.req.valid('json'), context.get('person'));
+    if (!kept) return context.json({ error: 'No such trip.', help: HELP }, 404);
+
     return context.json({ ok: true as const }, 200);
   },
 );
@@ -231,7 +256,7 @@ api.openapi(
     method: 'get',
     path: '/api/trips',
     tags: [TAG],
-    summary: 'Past trips, newest first',
+    summary: "Your past trips, newest first: everyone's, for an admin",
     responses: {
       200: { description: 'The trips', content: { 'application/json': { schema: z.array(TripSummarySchema) } } },
       503: Unavailable,
@@ -240,7 +265,7 @@ api.openapi(
   async (context) => {
     if (!historyAvailable()) return context.json(NO_HISTORY, 503);
 
-    return context.json(await listTrips(), 200);
+    return context.json(await listTrips(context.get('person')), 200);
   },
 );
 
@@ -263,7 +288,7 @@ api.openapi(
   async (context) => {
     if (!historyAvailable()) return context.json(NO_HISTORY, 503);
 
-    const trip = await getTrip(context.req.valid('param').id);
+    const trip = await getTrip(context.req.valid('param').id, context.get('person'));
     if (!trip) return context.json({ error: 'No such trip.', help: HELP }, 404);
 
     return context.json(trip, 200);
@@ -292,7 +317,8 @@ for (const kind of ['story', 'trip'] as const) {
     async (context) => {
       if (!historyAvailable()) return context.json(NO_HISTORY, 503);
 
-      const saved = await saveFeedback(kind, context.req.valid('param').id, context.req.valid('json'));
+      const { id } = context.req.valid('param');
+      const saved = await saveFeedback(kind, id, context.req.valid('json'), context.get('person'));
       if (!saved) return context.json({ error: `No such ${kind}.`, help: HELP }, 404);
 
       return context.json(saved, 200);
@@ -336,7 +362,7 @@ api.openapi(
     if (!historyAvailable()) return context.json(NO_HISTORY, 503);
 
     const { id } = context.req.valid('param');
-    const trip = await getTrip(id);
+    const trip = await getTrip(id, context.get('person'));
     if (!trip) return context.json({ error: 'No such trip.', help: HELP }, 404);
 
     return download([trip], context.req.valid('query').format, `jabberjaw-trip-${id.slice(0, 8)}`);
@@ -348,8 +374,8 @@ api.openapi(
     method: 'get',
     path: '/api/export',
     tags: [TAG],
-    summary: 'Every past trip, as a file to download',
-    description: 'The latest 500 trips in full, newest first, with your feedback.',
+    summary: 'Every past trip of yours, as a file to download',
+    description: "Your latest 500 trips in full (everyone's, for an admin), newest first, with feedback.",
     request: { query: ExportFormat },
     responses: {
       200: { description: 'The trips, as JSON or Markdown' },
@@ -360,7 +386,7 @@ api.openapi(
     if (!historyAvailable()) return context.json(NO_HISTORY, 503);
 
     const day = new Date().toISOString().slice(0, 10);
-    return download(await getTrips(), context.req.valid('query').format, `jabberjaw-trips-${day}`);
+    return download(await getTrips(context.get('person')), context.req.valid('query').format, `jabberjaw-trips-${day}`);
   },
 );
 
@@ -449,7 +475,8 @@ api.openapi(
     description:
       'Only when server speech is set up (see /api/capabilities). Costs a little, except for the same words in the same ' +
       'voice as before, which are kept (the `X-Speech-Cache` header says `hit`). With `storyId`, the cost is kept with ' +
-      "that story. The playground can't play this answer; to hear it there, use `GET /api/playground/speech`.",
+      "that story. Once you've used up today's limit, only speech kept from before. The playground can't play this " +
+      'answer; to hear it there, use `GET /api/playground/speech`.',
     request: {
       body: {
         required: true,
@@ -470,6 +497,10 @@ api.openapi(
         content: { 'audio/mpeg': { schema: z.string().openapi({ format: 'binary' }) } },
       },
       404: { description: "Server speech isn't set up", content: { 'application/json': { schema: ErrorSchema } } },
+      429: {
+        description: "Today's limit is used up, and this wasn't spoken before",
+        content: { 'application/json': { schema: ErrorSchema } },
+      },
       502: { description: 'OpenAI failed', content: { 'application/json': { schema: ErrorSchema } } },
     },
   }),
@@ -477,10 +508,16 @@ api.openapi(
     if (!ttsAvailable()) return context.json({ error: "Server speech isn't set up.", help: HELP }, 404);
 
     const { text, voice, storyId } = context.req.valid('json');
+    const person = context.get('person');
     const later = (work: Promise<unknown>) => context.executionCtx.waitUntil(work);
-    const speech = await speak(text, voice, later);
+
+    // Over the limit, only speech kept from before, which is free: replaying a past trip still works.
+    const refusal = await overLimit(person);
+    const speech = await speak(text, voice, later, { onlySaved: !!refusal });
+    if (!speech && refusal) return context.json({ error: refusal, help: HELP }, 429);
     if (!speech) return context.json({ error: 'Speech failed.', help: HELP }, 502);
 
+    if (!speech.cached) charge(later, person, 'speech', speechCostUsd(text));
     if (storyId && historyAvailable()) {
       const record = { storyId, characters: text.length, costUsd: speechCostUsd(text), ...speech };
       later(recordSpeech(record).catch((error) => console.error('[history] speech', error)));
@@ -489,6 +526,43 @@ api.openapi(
     return new Response(speech.audio, {
       headers: { 'Content-Type': 'audio/mpeg', 'X-Speech-Cache': speech.cached ? 'hit' : 'miss' },
     });
+  },
+);
+
+api.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/me',
+    tags: [TAG],
+    summary: "Who you're signed in as, and what you've spent today",
+    responses: { 200: { description: 'You', content: { 'application/json': { schema: MeSchema } } } },
+  }),
+  async (context) => {
+    const person = context.get('person');
+    const limit = person.admin ? undefined : dailyLimitUsd();
+    const spentTodayUsd = historyAvailable() ? await spentToday(person.id) : 0;
+    return context.json({ person: person.id, admin: person.admin, spentTodayUsd, dailyLimitUsd: limit }, 200);
+  },
+);
+
+api.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/spending',
+    tags: [TAG],
+    summary: "What each person's stories and speech have cost: for admins",
+    description: 'At list prices, biggest spenders first. Days start at midnight UTC.',
+    responses: {
+      200: { description: 'Each person', content: { 'application/json': { schema: z.array(PersonSpendingSchema) } } },
+      403: { description: 'Not an admin', content: { 'application/json': { schema: ErrorSchema } } },
+      503: Unavailable,
+    },
+  }),
+  async (context) => {
+    if (!historyAvailable()) return context.json(NO_HISTORY, 503);
+    if (!context.get('person').admin) return context.json({ error: 'Only admins see this.', help: HELP }, 403);
+
+    return context.json(await spending(), 200);
   },
 );
 
@@ -521,8 +595,15 @@ api.get('/api/inspect', (context) => context.redirect('/api/playground', 301));
 // ---------------------------------------------------------------------------------------------
 // The story stream
 
-/** Picks a subject near the traveler and streams a story about it as newline-delimited JSON. */
-function storyStream(body: StoryRequest): ReadableStream<Uint8Array> {
+/**
+ * Picks a subject near the traveler and streams a story about it as newline-delimited JSON. What
+ * it cost goes on the person's account.
+ */
+function storyStream(
+  body: StoryRequest,
+  person: Person,
+  keep: (work: Promise<unknown>) => void,
+): ReadableStream<Uint8Array> {
   // Aborted when the listener skips or stops, which cancels the response stream.
   const abort = new AbortController();
   const encoder = new TextEncoder();
@@ -542,7 +623,10 @@ function storyStream(body: StoryRequest): ReadableStream<Uint8Array> {
         const subject = { ...chosen, ...(await enrich(chosen)) };
         send({ type: 'subject', subject: { ...subject, extract: undefined } });
 
-        for await (const event of tellStory(body, place, subject, abort.signal)) send(event);
+        for await (const event of tellStory(body, place, subject, abort.signal)) {
+          if (event.type === 'usage') charge(keep, person, 'story', event.usage.costUsd ?? 0);
+          send(event);
+        }
       } catch (error) {
         if (!abort.signal.aborted) {
           console.error('[story]', error);

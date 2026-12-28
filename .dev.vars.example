@@ -5,3 +5,9 @@ ANTHROPIC_API_KEY=
 
 # Optional: enables the "OpenAI voice" option (much nicer than most browser voices).
 OPENAI_API_KEY=
+
+# Optional, for testers (docs/hosting.md, "Letting other people try it"): who's an admin, and how
+# to check Cloudflare Access's sign-in. Locally, with none of these, you're "local" and an admin.
+# JABBERJAW_ADMINS=you@example.com
+# ACCESS_TEAM_DOMAIN=myteam.cloudflareaccess.com
+# ACCESS_AUD=
