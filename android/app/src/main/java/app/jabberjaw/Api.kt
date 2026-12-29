@@ -26,7 +26,7 @@ class Api(private val server: String) {
      * server keeps the cost with that story; audio it has spoken before costs nothing. Throws
      * IOException when the server cannot be reached or does not answer with audio.
      */
-    suspend fun speech(text: String, voice: String, storyId: String?, into: File) =
+    suspend fun speech(text: String, voice: String, storyId: String?, into: File): Unit =
         withContext(Dispatchers.IO) {
             val body = JSONObject().put("text", text).put("voice", voice)
             if (!storyId.isNullOrEmpty()) body.put("storyId", storyId)
@@ -48,5 +48,6 @@ class Api(private val server: String) {
             if (status !in 200..299) throw IOException("The server said $status to /api/tts")
 
             connection.inputStream.use { input -> into.outputStream().use { output -> input.copyTo(output) } }
+            Unit
         }
 }
