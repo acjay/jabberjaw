@@ -13,6 +13,7 @@
 import { distanceM, type LatLon } from '../shared/geo.ts';
 import type { Route, ScoredCandidate, StoryRequest, Told, TravelMode } from '../shared/types.ts';
 import { type Fix, GpsSource, type LocationSource, RouteSource, SpotSource } from './location.ts';
+import { androidApp, onNativeEvent, sleep } from './native.ts';
 import { Narrator } from './narrator.ts';
 import type { VoiceSettings } from './voice.ts';
 import { fetchRoute } from './route-client.ts';
@@ -147,6 +148,15 @@ export class Trip {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && this.state.phase !== 'off') void this.requestWakeLock();
     });
+
+    // The Android app's notification buttons, as the lock screen's media controls are below.
+    onNativeEvent((event) => {
+      if (event.type !== 'control' || this.state.phase === 'off') return;
+
+      if (event.action === 'stop') this.stop();
+      else if (event.action === 'skip') this.skip();
+      else if ((event.action === 'pause') !== this.state.isPaused) this.togglePause();
+    });
   }
 
   // -------------------------------------------------------------------------------------------
@@ -181,6 +191,9 @@ export class Trip {
     if (!found || mySession !== this.session) return;
 
     this.source = found;
+
+    // In the Android app, keep the trip going with the screen off.
+    androidApp()?.tripStarted();
     this.record = new TripRecord({
       startedAt: Date.now(),
       source: this.settings.source,
@@ -215,6 +228,7 @@ export class Trip {
     this.wakeUp();
     this.wakeLock?.release().catch(() => {});
     this.wakeLock = undefined;
+    androidApp()?.tripStopped();
   };
 
   skip = () => {
@@ -583,17 +597,12 @@ export class Trip {
   }
 
   private updateMediaSession(title: string, subject?: string) {
+    androidApp()?.nowPlaying(title, subject ?? '');
     if (!('mediaSession' in navigator)) return;
 
     navigator.mediaSession.metadata = new MediaMetadata({ title, artist: subject ?? 'Jabberjaw', album: 'Jabberjaw' });
   }
 }
-
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
-  });
 
 function describeSubject(subject: ScoredCandidate): string {
   const kind =

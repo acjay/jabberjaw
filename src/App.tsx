@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { distanceM, METERS_PER_MILE, MPH_PER_METER_PER_SECOND } from '../shared/geo.ts';
 import type { Capabilities, ScoredCandidate } from '../shared/types.ts';
+import { androidApp } from './native.ts';
 import { fetchCapabilities } from './responses.ts';
 import { settingSetter } from './setting.ts';
 import { placeText } from './spot.ts';
@@ -236,16 +237,40 @@ function SettingsPanel({ settings, capabilities, onChange, onForget }: SettingsP
         <button type="button" id="clear-history" className="link" onClick={onForget}>
           Forget stories I've heard
         </button>
+        <AndroidAppSettings />
       </form>
     </details>
   );
 }
 
-/** The device's English voices, which some browsers only list a moment after the page loads. */
+/** In the Android app: which server it opens, and its version. Nothing elsewhere. */
+function AndroidAppSettings() {
+  const android = androidApp();
+
+  // Asked once, as a call across the bridge is slower than reading a variable.
+  const [appVersion] = useState(() => android?.appVersion());
+  if (!android) return null;
+
+  return (
+    <p className="android-app">
+      Android app {appVersion}, showing {location.host}.{' '}
+      <button type="button" className="link" onClick={() => android.chooseServer()}>
+        Use another server
+      </button>
+    </p>
+  );
+}
+
+/**
+ * The device's English voices, which some browsers only list a moment after the page loads. None in
+ * the Android app, whose web view has no speech: the app speaks in the phone's default voice.
+ */
 function useBrowserVoices(): SpeechSynthesisVoice[] {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
 
   useEffect(() => {
+    if (!('speechSynthesis' in window)) return;
+
     const fill = () => setVoices(speechSynthesis.getVoices().filter((voice) => voice.lang.startsWith('en')));
     fill();
     speechSynthesis.addEventListener('voiceschanged', fill);

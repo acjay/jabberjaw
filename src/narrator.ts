@@ -7,8 +7,13 @@
  *
  * Both are driven through one queue we control ourselves (rather than the browser's own speech
  * queue), which sidesteps a pile of cross-browser pause/cancel bugs.
+ *
+ * Inside the Android app (native.ts), the app speaks each chunk instead: "browser" becomes the
+ * phone's own voice, and "server" audio is fetched and played by the app, so both carry on with the
+ * phone locked. The queue, the chunking and the pausing stay here.
  */
 
+import { androidApp, nativeId, onNativeEvent } from './native.ts';
 import { withExamples } from './regex.ts';
 import type { VoiceSettings } from './voice.ts';
 
@@ -23,9 +28,8 @@ const BROWSER_CHUNK_MIN_CHARS = 1;
 
 /**
  * The smallest chunk, in characters, sent to the server for an OpenAI voice: a few sentences, since
- * each chunk is one request and longer pieces sound smoother. The Android app uses the same value
- * (`SERVER_CHUNK_MIN_CHARS` in android/app/src/main/java/app/jabberjaw/Text.kt), so both split a
- * story into the same chunks and share its saved audio.
+ * each chunk is one request and longer pieces sound smoother. The server keeps audio by its text,
+ * so the same story split the same way is not paid for twice.
  */
 const SERVER_CHUNK_MIN_CHARS = 220;
 
@@ -34,6 +38,9 @@ type Chunk = {
 
   /** Server engine: the audio, fetched ahead of time. */
   audio?: Promise<string | undefined>;
+
+  /** Server engine in the Android app: the id the app is fetching the audio under. */
+  nativeId?: string;
 };
 
 /** The end of a sentence: its punctuation, any closing quotes or brackets, and the space after. */
@@ -64,13 +71,32 @@ export class Narrator {
   private fetches = new AbortController();
   private utterance?: SpeechSynthesisUtterance;
 
+  /** The Android app, when this page runs inside it: it speaks the chunks instead (native.ts). */
+  private android = androidApp();
+
+  /** What to do when the Android app says the speech with this id is done. */
+  private nativeDone = new Map<string, () => void>();
+
   /** The story being told, if it's kept: its speech's cost is kept with it. Cleared by reset(). */
   storyId?: string;
 
-  constructor(public voice: VoiceSettings) {}
+  constructor(public voice: VoiceSettings) {
+    if (this.android) {
+      onNativeEvent((event) => {
+        if (event.type !== 'speechDone') return;
+
+        const done = this.nativeDone.get(event.id);
+        this.nativeDone.delete(event.id);
+        done?.();
+      });
+    }
+  }
 
   /** Call from a user gesture (the Start button) so mobile browsers allow audio later. */
   unlock() {
+    // The Android app plays audio itself, and needs no gesture.
+    if (this.android) return;
+
     speechSynthesis.cancel();
     speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(''), { volume: 0 }));
 
@@ -92,7 +118,9 @@ export class Narrator {
     this.storyId = undefined;
     if (this.utterance) this.utterance.onend = this.utterance.onerror = null;
     this.utterance = undefined;
-    speechSynthesis.cancel();
+    this.nativeDone.clear();
+    if (this.android) this.android.stopSpeech();
+    else speechSynthesis.cancel();
     this.audio.pause();
     this.resolveFinished();
   }
@@ -141,7 +169,9 @@ export class Narrator {
 
   pause() {
     this.isPaused = true;
-    if (this.voice.engine === 'server') {
+    if (this.android) {
+      this.android.pauseSpeech();
+    } else if (this.voice.engine === 'server') {
       this.audio.pause();
     } else if (this.current) {
       // Browser pause/resume is unreliable on mobile; cancel and restart the sentence instead.
@@ -155,7 +185,10 @@ export class Narrator {
 
   resume() {
     this.isPaused = false;
-    if (this.voice.engine === 'server' && this.current) this.audio.play().catch(() => {});
+    if (this.android) {
+      this.android.resumeSpeech();
+      if (!this.current) this.playNext();
+    } else if (this.voice.engine === 'server' && this.current) this.audio.play().catch(() => {});
     else this.playNext();
   }
 
@@ -174,7 +207,13 @@ export class Narrator {
     if (!text) return;
 
     const chunk: Chunk = { text };
-    if (this.voice.engine === 'server') chunk.audio = this.fetchAudio(text);
+    if (this.voice.engine === 'server' && this.android) {
+      chunk.nativeId = nativeId();
+      this.android.prepareServerSpeech(chunk.nativeId, text, this.voice.serverVoice, this.storyId ?? '');
+    } else if (this.voice.engine === 'server') {
+      chunk.audio = this.fetchAudio(text);
+    }
+
     this.queue.push(chunk);
     this.playNext();
   }
@@ -206,6 +245,8 @@ export class Narrator {
     this.isPlaying = true;
     this.current = chunk;
     const gen = this.generation;
+    if (this.android) return this.playInApp(chunk, gen);
+
     const url = chunk.audio ? await chunk.audio : undefined;
     if (gen !== this.generation) return;
 
@@ -242,6 +283,22 @@ export class Narrator {
       speechSynthesis.speak(utterance);
       this.watchSpeech(gen, () => over, done);
     }
+  }
+
+  /** Has the Android app speak or play one chunk, then moves on to the next once it says it is done. */
+  private playInApp(chunk: Chunk, gen: number) {
+    const android = this.android!;
+    const id = chunk.nativeId ?? nativeId();
+    this.nativeDone.set(id, () => {
+      if (gen !== this.generation) return;
+
+      this.isPlaying = false;
+      this.current = undefined;
+      this.playNext();
+    });
+
+    if (chunk.nativeId) android.playServerSpeech(id, this.voice.rate);
+    else android.speak(id, chunk.text, this.voice.rate);
   }
 
   /**

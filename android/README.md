@@ -2,15 +2,21 @@
 
 > 🤖 **Agent-written.** This document was written by an AI agent.
 
-A small native app that does live mode: it follows your GPS and tells stories about where you
-are, like the web app's **Live** mode, but it keeps going with the phone locked and in your
-pocket, since it runs as a foreground service.
+The Jabberjaw web app, in an app that keeps it going with the phone locked and in your pocket.
 
-Everything about the stories comes from a Jabberjaw server: what's nearby, which subject is
-picked, the prompt, Claude, the OpenAI voices and the saved trips. The app only reads GPS, asks
-the server for a story, speaks it and repeats. So any change to the server, and any branch's
-preview build, works in the app without rebuilding it: type the preview's address into
-**Server**.
+The app opens the web app from a Jabberjaw server, fresh on each launch, and shows nothing else:
+signing in, Live and Test mode, Past trips and the settings are all the web app's. So any change
+to the web app or the server, and any branch's preview build, works in the app without
+rebuilding it. The app only lends the web app what a web page cannot do with the screen off,
+through a bridge (`Bridge.kt`, and `src/native.ts` on the web app's side):
+
+- **GPS,** which keeps coming while the phone is locked;
+- **speech,** in the phone's own voice or as an OpenAI voice's audio from `/api/tts`, since the
+  app's web view has no speech of its own;
+- **timers** for the pauses between stories, since a web page's timers slow to a crawl with the
+  screen off;
+- **the trip's notification,** with Pause, Skip and Stop, which runs as a foreground service and
+  so keeps the app, and the trip, running.
 
 ## Getting it on your phone
 
@@ -41,21 +47,21 @@ Without them, the build is still made and kept on the run, but not uploaded.
 
 ## Using it
 
-1. **Server:** production by default. For a preview, enter its address, e.g.
-   `claude-my-branch-jabberjaw.alanjay1.workers.dev`.
-2. **Start.** The first time, and whenever the sign-in has run out, the app opens Cloudflare
-   Access's sign-in page: enter your email address, then the code it emails you. It closes by
-   itself once you're signed in; press **Start** again. (Google sign-in refuses an in-app browser,
-   so use the emailed code. Or make a service token in Cloudflare Zero Trust and enter its ID and
-   secret under **Cloudflare Access service token**.)
-3. **Allow** location ("While using the app" is enough, since the trip runs in the foreground) and
-   notifications. The notification has a **Stop** button.
+1. **Sign in:** the first time, and whenever the sign-in has run out, the app shows Cloudflare
+   Access's sign-in page. Enter your email address, then the code it emails you. (Google sign-in
+   refuses an in-app browser, so use the emailed code.)
+2. **Start** a trip in Live mode, and **allow** location ("While using the app" is enough, since
+   the trip runs in the foreground) and notifications. The notification has **Pause**, **Skip** and
+   **Stop**.
+3. **Leave it running:** Back puts the app in the background rather than closing it, so as not to
+   end a trip. Swiping it away from the recent apps ends the trip.
+
+**Another server,** such as a branch's preview: open **Settings** in the web app, then **Use
+another server**, and enter its address, e.g. `claude-my-branch-jabberjaw.alanjay1.workers.dev`.
+The app also asks when it cannot reach the server.
 
 If your daily limit runs out, the trip stops and says so (docs/hosting.md, "Letting other people
 try it").
-
-The voice can be the phone's own, or an OpenAI voice if the server has an OpenAI key. Trips are
-kept on the server when it keeps them, so they show in the web app's **Past trips**.
 
 ## Building it yourself
 
@@ -67,11 +73,14 @@ Open `android/` in Android Studio, or with the Android SDK installed run:
 
 The APK lands in `app/build/outputs/apk/debug/`.
 
-## What's shared with the web app
+## How it fits with the web app
 
-- **The server's API:** `/api/story` (the same request and NDJSON stream), `/api/tts`,
-  `/api/capabilities` and, where the server has them, `/api/trips`.
-- **The same rules for speaking:** stories are split into sentences, and grouped into longer
-  pieces for the OpenAI voice, as `src/narrator.ts` does (`Text.kt`).
-- **Not shared:** the app has its own simpler loop. It doesn't yet ask for the next story early,
-  aim it ahead, or keep a list of what it told beyond the last 300 subjects.
+- **Everything but the bridge is the web app's,** so most changes need no new build of the app.
+- **The bridge is the contract:** the methods the web app calls and the events the app sends are
+  listed in `src/native.ts`, and implemented in `Bridge.kt`. Testers update the app far less often
+  than the web app is deployed, so the web app must keep working with every build still installed:
+  add a method only with a check of `version()`, and never change what an existing one means.
+- **Only the server's pages may use the bridge,** so that the sign-in pages, or any other site the
+  web view opens, cannot read the phone's location.
+- **The trip lives in the web view,** so the app keeps its one screen alive for as long as a trip
+  runs: it handles rotation itself, and never pauses the web view.
