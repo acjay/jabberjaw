@@ -58,9 +58,10 @@ Before each story, the app ranks nearby subjects and picks one. Subjects come in
 - road: the road they are on.
 - neighborhood, town, county, state: the area they are in.
 - person: a notable contemporary person connected to the town or neighborhood.
+- geography: a river, lake, bay, wetland, peak, ridge or valley being passed.
 
 The settings:
-- kindWeights: a multiplier on each kind's score. 1 leaves a kind as it is; 2 to 3 means "more of these"; 0.3 means "fewer"; 0.05 means "none of these". Give all seven kinds.
+- kindWeights: a multiplier on each kind's score. 1 leaves a kind as it is; 2 to 3 means "more of these"; 0.3 means "fewer"; 0.05 means "none of these". Give all eight kinds.
 - favor and avoid: short lowercase words or phrases that appear in the title or the one-line Wikipedia description of subjects the listener wants more or less of, such as "factory", "plant", "railroad", "church", "stadium", "redevelopment", "former". Give several likely variants, because matching is by plain text. Leave a list empty when nothing applies.
 - note: one or two sentences to the storyteller about how to tell the stories or what to bring out in them, for example "Bring out what each place used to be and how it has been redeveloped." Empty when the request is only about which subjects to pick.
 - acknowledgement: one short spoken sentence confirming what will change, starting with "Got it" or "Sure", for example "Got it: more about what used to be here, and fewer people." No more than about fifteen words.

@@ -724,7 +724,7 @@ export class Trip {
 
 function describeSubject(subject: ScoredCandidate): string {
   const kind =
-    subject.kind === 'wikipedia'
+    subject.kind === 'wikipedia' || subject.kind === 'geography'
       ? subject.description
       : subject.kind === 'person'
         ? `${subject.description ?? 'someone'} connected to ${subject.connectedTo}`

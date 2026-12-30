@@ -90,12 +90,16 @@ export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candi
       lines.push(`${subject.connectedTo}'s Wikipedia article lists them as: "${subject.connection}"`);
   }
 
-  if (subject.kind === 'wikipedia' && subject.distanceM != null) {
+  if ((subject.kind === 'wikipedia' || subject.kind === 'geography') && subject.distanceM != null) {
     const dir = relativeDirection(subject, req.heading);
+    const isCrossing =
+      subject.kind === 'geography' && (subject.description === 'river' || subject.description === 'canal');
     lines.push(
       subject.distanceM < 60
-        ? "It's right here, where they are."
-        : `It's about ${distancePhrase(subject.distanceM, isWalking)} away${dir ? `, ${dir}` : ''}.`,
+        ? isCrossing
+          ? "They're crossing it right now."
+          : "It's right here, where they are."
+        : `${subject.kind === 'geography' && !subject.description?.startsWith('peak') ? 'Its nearest part is' : "It's"} about ${distancePhrase(subject.distanceM, isWalking)} away${dir ? `, ${dir}` : ''}.`,
     );
   }
 
@@ -135,6 +139,11 @@ export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candi
       `Tell a story about ${subject.name} in ${WORDS[req.length]}: what they're notable for, and their connection to ` +
         `${subject.connectedTo}. Make the connection to this place part of the story, not an aside, but only as the ` +
         "background and the list's line support it: if it's thin, say just what's known.",
+    );
+  } else if (subject.kind === 'geography') {
+    lines.push(
+      `Tell a story about ${subject.name} in ${WORDS[req.length]}, from its geography: how it came to be, how ` +
+        'it shapes the land and the life around it, and what the listener can see of it from here.',
     );
   } else {
     lines.push(`Tell a story about ${subject.name} in ${WORDS[req.length]}.`);
