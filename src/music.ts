@@ -11,11 +11,12 @@
  * - **The ground,** in the bass, on the low G of a guitar: a half note and two quarter notes, bar
  *   after bar. Over it, **the melody** wanders through the scale in sixteenth notes, an octave and
  *   more higher, a step or two at a time.
- * - **Into a story** (a half cadence): on the third and fourth beats of a bar, the two quarter-note
- *   Gs become a dotted-quarter G and an eighth-note E, the melody stops, and a D on the next
- *   downbeat rings for a beat. Then the story starts. Until its voice is heard (`wordsStarted`),
- *   the D is plucked again, softly, every half bar, so there is never silence before a story:
- *   over Bluetooth and car audio, the start of a sound after silence is often cut off.
+ * - **Into a story** (a half cadence): once the story's first words are ready to be heard, on the
+ *   third and fourth beats of a bar, the two quarter-note Gs become a dotted-quarter G and an
+ *   eighth-note E, the melody stops, and a D on the next downbeat rings for a beat. Then the story
+ *   starts. Waiting for the words, on the ground, means there is no silence before a story for
+ *   them to fall into: over Bluetooth and car audio, the start of a sound after silence is often
+ *   cut off.
  * - **Out of a story:** a dotted-quarter D and an eighth-note B lead back to the ground's G on the
  *   downbeat, and the melody starts again.
  *
@@ -67,8 +68,17 @@ const SAMPLE_S = 3;
 /** How quickly a note fades once the next note in its voice takes over, in seconds (a time constant). */
 const RELEASE_S = 0.06;
 
-/** How long the D before a story rings on after the story's voice is heard, in seconds. */
+/** How long the D before a story rings on after the story starts, in seconds. */
 const DOMINANT_TAIL_S = 1.2;
+
+/**
+ * The longest the ground waits for a story to be ready, in seconds, before leading into it
+ * anyway: the story's audio may never come, e.g. when its fetch hangs.
+ */
+const READY_TIMEOUT_S = 20;
+
+/** How soon a scheduled chunk may still be called off for the half cadence, in seconds from now. */
+const CALL_OFF_MARGIN_S = 0.1;
 
 /** How long the music takes to fade out when it stops, in seconds. */
 const FADE_OUT_S = 0.4;
@@ -80,16 +90,21 @@ const PLUCK_SMOOTHING_PASSES = 8;
 const PLUCK_EASE_IN_S = 0.008;
 
 /**
- * Where the music is: not playing, playing the ground, heading into a story, waiting on the D for
- * the story's voice, or holding while a story is told.
+ * Where the music is: not playing, playing the ground, playing the ground while a story gets
+ * ready, heading into a story, or holding while a story is told.
  */
-type State = 'off' | 'ground' | 'introducing' | 'waiting' | 'holding';
+type State = 'off' | 'ground' | 'awaiting' | 'introducing' | 'holding';
+
+/** A note that has been scheduled, which can be cut short or called off. */
+type PlayedNote = { voice: Voice; gain: GainNode; source: AudioBufferSourceNode };
+
+/** A chunk that has been scheduled: which it is, when it starts on the audio clock, and its notes. */
+type ScheduledChunk = { chunk: Chunk; startsAt: number; beats: number; notes: PlayedNote[] };
 
 /**
  * The interlude's player. `unlock()` from a tap, so the browser allows sound; then `play()` starts
- * the ground, `introduce()` plays the half cadence and resolves when a story may start,
- * `wordsStarted()` lets the D fade once the story's voice is heard, `returnHome()` plays the way
- * back into the ground after a story, and `stop()` fades it out.
+ * the ground, `introduce()` plays the half cadence once the story is ready and resolves when it may start,
+ * `returnHome()` plays the way back into the ground after a story, and `stop()` fades it out.
  * `pause()` and `resume()` hold it where it is.
  *
  * Without Web Audio, it is silent, and `introduce()` resolves at once.
@@ -107,13 +122,10 @@ export class Interlude {
   private nextChunkAt = 0;
 
   /** The last note scheduled in each voice, which the next note in that voice cuts short. */
-  private lastNote: Partial<Record<Voice, { gain: GainNode; source: AudioBufferSourceNode }>> = {};
+  private lastNote: Partial<Record<Voice, PlayedNote>> = {};
 
-  /** The soft Ds scheduled while waiting for the story's voice, when they start, to call off the ones not yet heard. */
-  private waitingNotes: { gain: GainNode; source: AudioBufferSourceNode; startsAt: number }[] = [];
-
-  /** The D that leads into a story, which rings on under the soft Ds, if any, that follow it. */
-  private dominantNote?: { gain: GainNode; source: AudioBufferSourceNode };
+  /** The chunks scheduled and not yet over, so that the half cadence can take the place of ones not yet heard. */
+  private scheduled: ScheduledChunk[] = [];
 
   /** The made-up room's ringing, made once. */
   private reverb?: AudioBuffer;
@@ -152,6 +164,7 @@ export class Interlude {
     this.output.gain.value = MASTER_GAIN;
     this.output.connect(tone);
     this.lastNote = {};
+    this.scheduled = [];
 
     this.state = 'ground';
     this.nextChunk = 'groundFirstHalf';
@@ -161,30 +174,21 @@ export class Interlude {
   }
 
   /**
-   * Leads into a story: the half cadence on the next third beat that is not yet scheduled, then
-   * the D. Resolves on the beat after the D, when the story should start, or at once if the
-   * music is not playing, or when `signal` aborts.
+   * Leads into a story once `isReady` resolves, when its first words can be heard without delay:
+   * the ground plays on until then, then the half cadence takes the next third beat, and the D
+   * follows. Resolves on the beat after the D, when the story should start; at once if the music
+   * is not playing; or when `signal` aborts.
    */
-  introduce(signal: AbortSignal): Promise<void> {
+  introduce(signal: AbortSignal, isReady: Promise<void>): Promise<void> {
     if (this.state === 'off' || this.state === 'holding' || signal.aborted) return Promise.resolve();
 
-    this.state = 'introducing';
+    this.state = 'awaiting';
+    const readyOrTooLong = Promise.race([isReady, sleep(READY_TIMEOUT_S * 1000, signal)]);
+    void readyOrTooLong.then(() => this.cadenceSoon());
     return new Promise<void>((resolve) => {
       this.introWaiters.push(resolve);
       signal.addEventListener('abort', () => resolve(), { once: true });
     });
-  }
-
-  /**
-   * The story's voice is heard: the D stops being plucked again, and fades under the first words.
-   * Nothing unless the music is waiting for it.
-   */
-  wordsStarted() {
-    const context = this.context;
-    if (!context || this.state !== 'waiting') return;
-
-    this.state = 'holding';
-    this.callOffWaiting(context);
   }
 
   /** After a story: the D and B that lead back to the ground. Nothing if the music is already on the ground. */
@@ -193,16 +197,13 @@ export class Interlude {
     if (!context || this.state === 'off') return;
 
     // A story that never started, e.g. one skipped while the music led into it.
-    if (this.state === 'introducing') {
+    if (this.state === 'awaiting' || this.state === 'introducing') {
       this.state = 'ground';
       this.resolveIntro();
       return;
     }
 
-    if (this.state !== 'holding' && this.state !== 'waiting') return;
-
-    // A story whose voice never came, e.g. one that failed: stop waiting for it.
-    if (this.state === 'waiting') this.callOffWaiting(context);
+    if (this.state !== 'holding') return;
 
     this.state = 'ground';
     this.nextChunk = 'homecoming';
@@ -241,6 +242,7 @@ export class Interlude {
       // pick up from now rather than play everything missed at once.
       if (this.nextChunkAt < context.currentTime) this.nextChunkAt = context.currentTime + 0.05;
 
+      this.scheduled = this.scheduled.filter((chunk) => chunk.startsAt + chunk.beats * BEAT_S > context.currentTime);
       while (this.state !== 'off' && this.state !== 'holding' && this.nextChunkAt < context.currentTime + LOOKAHEAD_S) {
         this.scheduleNextChunk(context);
       }
@@ -249,67 +251,63 @@ export class Interlude {
     }
   }
 
+  /**
+   * The story is ready: the half cadence comes on the next third beat. Ground already scheduled
+   * from that beat on, which nobody has heard yet, is called off, so that the cadence does not
+   * wait out the look-ahead.
+   */
+  private cadenceSoon() {
+    const context = this.context;
+    if (!context || this.state !== 'awaiting') return;
+
+    this.state = 'introducing';
+    const now = context.currentTime;
+    this.scheduled = this.scheduled.filter((chunk) => chunk.startsAt + chunk.beats * BEAT_S > now);
+    const replaced = this.scheduled.findIndex(
+      (chunk) => chunk.chunk === 'groundSecondHalf' && chunk.startsAt > now + CALL_OFF_MARGIN_S,
+    );
+    if (replaced < 0) return;
+
+    const calledOff = this.scheduled.splice(replaced);
+    for (const note of calledOff.flatMap((chunk) => chunk.notes)) {
+      note.source.stop();
+      note.gain.disconnect();
+    }
+
+    // The notes before the called-off ones are cut short when the cadence starts, at the same time.
+    const kept = this.scheduled.flatMap((chunk) => chunk.notes);
+    this.lastNote = {
+      bass: kept.filter((note) => note.voice === 'bass').at(-1),
+      melody: kept.filter((note) => note.voice === 'melody').at(-1),
+    };
+    this.nextChunk = 'halfCadence';
+    this.nextChunkAt = calledOff[0].startsAt;
+  }
+
   private scheduleNextChunk(context: AudioContext) {
     const isIntroducing = this.state === 'introducing';
     const chunk = this.nextChunk === 'groundSecondHalf' && isIntroducing ? 'halfCadence' : this.nextChunk;
     const startsAt = this.nextChunkAt;
-    for (const note of chunkNotes(chunk, this.melody)) {
-      // The soft Ds ring on over each other, so that one called off cuts nothing short.
-      const played = this.playNote(context, note, startsAt, chunk === 'waiting');
-      if (played && chunk === 'waiting') this.waitingNotes.push({ ...played, startsAt: startsAt + note.beat * BEAT_S });
-      if (played && chunk === 'dominant') this.dominantNote = played;
-    }
+    const notes = chunkNotes(chunk, this.melody).flatMap((note) => this.playNote(context, note, startsAt) ?? []);
+    this.scheduled.push({ chunk, startsAt, beats: chunkBeats(chunk), notes });
 
     this.nextChunkAt = startsAt + chunkBeats(chunk) * BEAT_S;
     if (chunk === 'halfCadence') {
       this.nextChunk = 'dominant';
     } else if (chunk === 'dominant') {
-      // The story may start a beat after the D; until its voice is heard, the D is plucked again, softly.
-      this.state = 'waiting';
-      this.nextChunk = 'waiting';
+      // The story starts a beat after the D, which then rings on a little under its first words.
+      this.state = 'holding';
+      this.nextChunk = 'groundFirstHalf';
+      this.lastNote.bass?.gain.gain.setTargetAtTime(0, this.nextChunkAt + DOMINANT_TAIL_S, RELEASE_S * 4);
       const untilStory = (this.nextChunkAt - context.currentTime) * 1000;
       void sleep(untilStory, this.loop!.signal).then(() => this.resolveIntro());
-    } else if (chunk === 'waiting') {
-      this.nextChunk = 'waiting';
     } else {
       this.nextChunk = chunkAfter(chunk);
     }
   }
 
-  /**
-   * Calls off the soft Ds scheduled but not yet heard, now that the story's voice is (or will not
-   * be). The D sounding now is left to fade, and the music picks up where the first one called
-   * off would have started.
-   */
-  private callOffWaiting(context: AudioContext) {
-    const now = context.currentTime;
-    const heard = this.waitingNotes.filter((note) => note.startsAt <= now);
-    const unheard = this.waitingNotes.filter((note) => note.startsAt > now);
-    for (const note of unheard) {
-      note.source.stop();
-      note.gain.disconnect();
-    }
-
-    // The Ds still ringing fade a little after the story's first words.
-    for (const note of [this.dominantNote, ...heard]) {
-      note?.gain.gain.setTargetAtTime(0, now + DOMINANT_TAIL_S, RELEASE_S * 4);
-    }
-
-    if (unheard.length) this.nextChunkAt = Math.min(this.nextChunkAt, unheard[0].startsAt);
-    this.waitingNotes = [];
-    this.nextChunk = 'groundFirstHalf';
-  }
-
-  /**
-   * Schedules one plucked note, cutting short the note before it in the same voice, unless
-   * `shouldLetRing`, when it plays over whatever is ringing and leaves it be.
-   */
-  private playNote(
-    context: AudioContext,
-    note: Note,
-    chunkStartsAt: number,
-    shouldLetRing = false,
-  ): { gain: GainNode; source: AudioBufferSourceNode } | undefined {
+  /** Schedules one plucked note, cutting short the note before it in the same voice. */
+  private playNote(context: AudioContext, note: Note, chunkStartsAt: number): PlayedNote | undefined {
     const output = this.output;
     if (!output) return undefined;
 
@@ -319,10 +317,10 @@ export class Interlude {
     source.buffer = buffer;
     source.playbackRate.value = playbackRate;
     const gain = context.createGain();
-    gain.gain.value = VOICE_GAIN[note.voice] * (note.velocity ?? 1);
+    gain.gain.value = VOICE_GAIN[note.voice];
     source.connect(gain).connect(output);
 
-    const previous = shouldLetRing ? undefined : this.lastNote[note.voice];
+    const previous = this.lastNote[note.voice];
     if (previous) {
       previous.gain.gain.setTargetAtTime(0, startsAt, RELEASE_S);
       previous.source.stop(startsAt + RELEASE_S * 8);
@@ -330,8 +328,9 @@ export class Interlude {
 
     source.start(startsAt);
     source.stop(startsAt + SAMPLE_S);
-    if (!shouldLetRing) this.lastNote[note.voice] = { gain, source };
-    return { gain, source };
+    const played = { voice: note.voice, gain, source };
+    this.lastNote[note.voice] = played;
+    return played;
   }
 
   /** A plucked string for this note, made once and then reused. */

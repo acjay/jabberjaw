@@ -18,7 +18,7 @@ import org.json.JSONObject
 /**
  * The version of the bridge, which the web app reads to know what this build offers (src/native.ts).
  * 2 added `hearRequest`, the `heard`, `heardError`, `request` and `requestError` events, and the
- * `start` control. 3 added the `speechStarted` event.
+ * `start` control. 3 added the `speechReady` event.
  */
 private const val BRIDGE_VERSION = 3
 
@@ -58,7 +58,7 @@ class Bridge(
         activity,
         scope,
         server,
-        onStarted = { id -> send(JSONObject().put("type", "speechStarted").put("id", id)) },
+        onReady = { id -> send(JSONObject().put("type", "speechReady").put("id", id)) },
         onDone = { id -> send(JSONObject().put("type", "speechDone").put("id", id)) },
     )
     private val locations = activity.getSystemService(LocationManager::class.java)
