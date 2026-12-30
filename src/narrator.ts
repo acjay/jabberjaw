@@ -64,6 +64,9 @@ export class Narrator {
   private isEnded = false;
   private isPlaying = false;
   private isPaused = false;
+
+  /** Whether speech waits, with its chunks queued, for something else to finish first (`hold`). */
+  private isHeld = false;
   private current?: Chunk;
   private generation = 0;
   private finishWaiters: (() => void)[] = [];
@@ -114,6 +117,7 @@ export class Narrator {
     this.buffer = '';
     this.isEnded = false;
     this.isPlaying = false;
+    this.isHeld = false;
     this.current = undefined;
     this.storyId = undefined;
     if (this.utterance) this.utterance.onend = this.utterance.onerror = null;
@@ -236,8 +240,23 @@ export class Narrator {
     }
   }
 
+  /**
+   * Keeps the story's speech queued, without speaking, until the returned function is called:
+   * for music to finish leading into the story. Cleared by `reset()`.
+   */
+  hold(): () => void {
+    this.isHeld = true;
+    const generation = this.generation;
+    return () => {
+      if (generation !== this.generation || !this.isHeld) return;
+
+      this.isHeld = false;
+      this.playNext();
+    };
+  }
+
   private async playNext() {
-    if (this.isPlaying || this.isPaused) return;
+    if (this.isPlaying || this.isPaused || this.isHeld) return;
 
     const chunk = this.queue.shift();
     if (!chunk) return this.maybeFinished();

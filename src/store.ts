@@ -27,6 +27,10 @@ export type Settings = {
 
   /** Don't start talking until the traveler has moved ~100 ft, so it doesn't narrate your driveway. */
   shouldWaitForMovement: boolean;
+
+  /** Whether soft music plays between stories (src/music.ts). */
+  hasMusic: boolean;
+
   styleNotes: string;
 
   /** Where the trip's location comes from: "gps" (Live), or "spot" or "trip" (Test). */
@@ -65,6 +69,7 @@ const DEFAULTS: Settings = {
   rate: 1,
   gap: 4,
   shouldWaitForMovement: true,
+  hasMusic: true,
   styleNotes: '',
   source: 'gps',
   testSource: 'spot',
@@ -108,6 +113,7 @@ const SavedSettings = z.object({
   rate: z.number().positive().catch(DEFAULTS.rate),
   gap: z.number().nonnegative().catch(DEFAULTS.gap),
   shouldWaitForMovement: z.boolean().catch(DEFAULTS.shouldWaitForMovement),
+  hasMusic: z.boolean().catch(DEFAULTS.hasMusic),
 
   /** Saved as `waitForMovement` before booleans were named for what they say. */
   waitForMovement: z.boolean().optional().catch(undefined),
