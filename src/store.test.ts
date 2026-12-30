@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { loadHistory, loadSettings } from './store.ts';
+import { loadHistory, loadSettings, saveSettings } from './store.ts';
 
 const saved = new Map<string, string>();
 globalThis.localStorage = {
@@ -61,6 +61,23 @@ describe('loadSettings', () => {
     expect(loadSettings()).toMatchObject({ shouldWaitForMovement: false });
     save({ waitForMovement: false, shouldWaitForMovement: true });
     expect(loadSettings()).toMatchObject({ shouldWaitForMovement: true });
+  });
+
+  it("tells stories in OpenAI's ash voice by default", () => {
+    expect(loadSettings()).toMatchObject({ engine: 'server', serverVoice: 'ash' });
+  });
+
+  it("moves settings saved when the device's voice was the default to the OpenAI voice", () => {
+    save({ engine: 'browser', serverVoice: 'ash' });
+    expect(loadSettings()).toMatchObject({ engine: 'server' });
+  });
+
+  it('keeps a device voice that was picked by name, or picked since the OpenAI voice became the default', () => {
+    save({ engine: 'browser', browserVoice: 'Samantha' });
+    expect(loadSettings()).toMatchObject({ engine: 'browser', browserVoice: 'Samantha' });
+
+    saveSettings({ ...loadSettings(), engine: 'browser', browserVoice: undefined });
+    expect(loadSettings()).toMatchObject({ engine: 'browser' });
   });
 });
 

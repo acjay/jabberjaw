@@ -10,6 +10,7 @@
 import { fetchCapabilities } from './responses.ts';
 import { spokenText } from './listen-text.ts';
 import { Narrator } from './narrator.ts';
+import { DEFAULT_SERVER_VOICE } from './voice.ts';
 
 const voiceSelect = document.getElementById('voice') as HTMLSelectElement;
 const startButton = document.getElementById('start') as HTMLButtonElement;
@@ -17,7 +18,7 @@ const pauseButton = document.getElementById('pause') as HTMLButtonElement;
 const status = document.getElementById('status')!;
 const storyView = document.getElementById('story')!;
 
-const narrator = new Narrator({ engine: 'browser', rate: 1, serverVoice: 'ash' });
+const narrator = new Narrator({ engine: 'browser', rate: 1, serverVoice: DEFAULT_SERVER_VOICE });
 let storyRequest: AbortController | undefined;
 
 // Offer the OpenAI voices when the Worker has a key for them.
@@ -26,6 +27,9 @@ fetchCapabilities()
     if (!voice.server) return;
 
     for (const serverVoice of voice.serverVoices) voiceSelect.add(new Option(`OpenAI: ${serverVoice}`, serverVoice));
+
+    // The app's default voice, as in Settings.
+    if (voice.serverVoices.includes(DEFAULT_SERVER_VOICE)) voiceSelect.value = DEFAULT_SERVER_VOICE;
   })
   .catch(() => {});
 

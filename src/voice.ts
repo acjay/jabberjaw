@@ -9,3 +9,6 @@ export type VoiceSettings = {
   rate: number;
   serverVoice: string;
 };
+
+/** The OpenAI voice stories are told in unless the listener picks another. */
+export const DEFAULT_SERVER_VOICE = 'ash';
