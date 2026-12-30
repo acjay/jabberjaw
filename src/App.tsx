@@ -13,6 +13,7 @@ import { saveSettings, type Settings } from './store.ts';
 import type { Phase, Trip, TripState } from './trip.ts';
 import { TripMode } from './TripMode.tsx';
 import { TripStories } from './TripStories.tsx';
+import { canHearRequests, hearRequest } from './voice-request.ts';
 
 const PHASE_LABELS: Record<Phase, string> = {
   off: 'Off',
@@ -93,6 +94,8 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
           Don't wait, tell me something now
         </button>
 
+        <AskBox state={state} onAsk={trip.ask} onClear={trip.clearPreference} />
+
         <TripStories trail={state.trail} stories={state.stories} position={isOn ? state.fix : undefined} />
 
         <SettingsPanel
@@ -107,6 +110,86 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
         <UnderTheHood state={state} settings={settings} onTell={trip.tellAbout} />
       </main>
     </>
+  );
+}
+
+/**
+ * The box for asking for the stories to come, e.g. "more about old factories, fewer people": typed,
+ * or spoken where the browser can hear it. Shows what has been asked on this trip, what was said
+ * back, and a way to go back to the usual stories.
+ */
+function AskBox({
+  state,
+  onAsk,
+  onClear,
+}: {
+  state: TripState;
+  onAsk: (request: string) => void;
+  onClear: () => void;
+}) {
+  const [request, setRequest] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const [heardError, setHeardError] = useState<string>();
+  const requests = state.preference?.requests ?? [];
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!request.trim()) return;
+
+    onAsk(request);
+    setRequest('');
+  };
+
+  const handleSpeak = async () => {
+    setHeardError(undefined);
+    setIsListening(true);
+    try {
+      onAsk(await hearRequest());
+    } catch (error) {
+      setHeardError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsListening(false);
+    }
+  };
+
+  return (
+    <section id="ask" className="ask">
+      <form onSubmit={handleSubmit}>
+        <label htmlFor="ask-text">Ask for something</label>
+        <div className="ask-row">
+          <input
+            id="ask-text"
+            name="request"
+            value={request}
+            placeholder="More about old factories, fewer people…"
+            maxLength={500}
+            onChange={(event) => setRequest(event.target.value)}
+          />
+          {canHearRequests() && (
+            <button type="button" id="ask-speak" onClick={handleSpeak} disabled={isListening || state.isAsking}>
+              {isListening ? 'Listening…' : '🎤 Speak'}
+            </button>
+          )}
+          <button type="submit" id="ask-send" disabled={state.isAsking || !request.trim()}>
+            {state.isAsking ? 'Working it out…' : 'Ask'}
+          </button>
+        </div>
+      </form>
+      {heardError && <p className="error">{heardError}</p>}
+      {(requests.length > 0 || state.acknowledgement) && (
+        <div id="asked" className="asked">
+          <p className="acknowledgement">{state.acknowledgement}</p>
+          <ul hidden={!requests.length}>
+            {requests.map((asked, index) => (
+              <li key={index}>“{asked}”</li>
+            ))}
+          </ul>
+          <button type="button" id="ask-clear" className="link" hidden={!requests.length} onClick={onClear}>
+            Back to the usual stories
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 

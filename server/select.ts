@@ -3,7 +3,7 @@
  * knob lives in TUNING and every score carries a human-readable explanation for the debug panel.
  */
 import { angleDiff } from '../shared/geo.ts';
-import type { Candidate, ScoredCandidate, StoryRequest, TravelMode } from '../shared/types.ts';
+import type { Candidate, ListenerPreference, ScoredCandidate, StoryRequest, TravelMode } from '../shared/types.ts';
 
 /** Every knob that decides what gets told. Change these to change the experience. */
 export const TUNING = {
@@ -34,6 +34,12 @@ export const TUNING = {
   heading: { aheadDeg: 60, ahead: 1.4, sideDeg: 110, side: 1.0, behind: 0.5 },
   /** Each previous story about a subject multiplies its score by this. */
   repeatPenalty: 0.2,
+  /**
+   * What the listener asked for (server/preferences.ts): a subject that mentions a topic they want
+   * more of is multiplied by `favor`, and one that mentions a topic they want less of by `avoid`.
+   * Strong, so a request is heard: a favored article a few kilometers off beats a bigger one nearby.
+   */
+  preference: { favor: 5, avoid: 0.1 },
   /** Random ± spread so the same spot doesn't always give the same story. */
   jitter: 0.15,
 };
@@ -51,7 +57,7 @@ export function articleSignificance(bytes = 1000): number {
  */
 export function scoreCandidates(
   candidates: Candidate[],
-  req: Pick<StoryRequest, 'heading' | 'speed' | 'mode' | 'told'>,
+  req: Pick<StoryRequest, 'heading' | 'speed' | 'mode' | 'told' | 'preference'>,
   random: () => number = Math.random,
 ): ScoredCandidate[] {
   const { mode } = req;
@@ -113,6 +119,14 @@ export function scoreCandidates(
         parts.push(`${candidate.kind} ${score}`);
       }
 
+      // What the listener asked for: more or less of this kind, and topics they want or don't.
+      if (req.preference) {
+        for (const note of applyPreference(candidate, req.preference)) {
+          score *= note.factor;
+          parts.push(`${note.label} ×${note.factor}`);
+        }
+      }
+
       // Each story already told about this subject cuts its score sharply, so the narrator moves on,
       // but can come back to it when nothing else is left.
       const timesTold = req.told.filter((told) => told.subjectId === candidate.id).length;
@@ -130,4 +144,37 @@ export function scoreCandidates(
       return { ...candidate, score, why: parts.join(', ') };
     })
     .sort((first, second) => second.score - first.score);
+}
+
+/**
+ * How the listener's preference changes a subject's score: a factor for its kind, if they asked for
+ * more or less of that kind, and one for the first topic it mentions that they want more of, and the
+ * first they want less of. Each comes with a label for the score's "why".
+ */
+export function applyPreference(
+  candidate: Candidate,
+  preference: ListenerPreference,
+): { label: string; factor: number }[] {
+  const notes: { label: string; factor: number }[] = [];
+
+  const kindWeight = preference.kindWeights[candidate.kind];
+  if (kindWeight !== 1) notes.push({ label: `asked: ${candidate.kind}`, factor: kindWeight });
+
+  const text = [candidate.name, candidate.description, candidate.connectedTo].filter(Boolean).join(' ').toLowerCase();
+  const favored = preference.favor.find((topic) => mentions(text, topic));
+  if (favored) notes.push({ label: `asked for "${favored}"`, factor: TUNING.preference.favor });
+
+  const avoided = preference.avoid.find((topic) => mentions(text, topic));
+  if (avoided) notes.push({ label: `asked to avoid "${avoided}"`, factor: TUNING.preference.avoid });
+
+  return notes;
+}
+
+/** Whether `text` mentions `topic` as a word or the start of one: "plant" matches "plants", not "implant". */
+function mentions(text: string, topic: string): boolean {
+  for (let at = text.indexOf(topic); at !== -1; at = text.indexOf(topic, at + 1)) {
+    if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1])) return true;
+  }
+
+  return false;
 }

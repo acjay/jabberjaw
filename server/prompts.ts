@@ -145,5 +145,16 @@ export function buildStoryPrompt(req: StoryRequest, place: Place, subject: Candi
 
   if (req.styleNotes?.trim()) lines.push(`Style notes from the listener: ${req.styleNotes.trim()}`);
 
+  // What the listener asked for during the trip, in their words and as the app understood it.
+  const preference = req.preference;
+  if (preference?.note) {
+    lines.push(
+      '',
+      '## What the listener asked for on this trip',
+      ...preference.requests.map((request) => `- "${request}"`),
+      `Keep to it: ${preference.note}`,
+    );
+  }
+
   return lines.join('\n');
 }

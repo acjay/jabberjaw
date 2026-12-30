@@ -41,6 +41,8 @@ function storyAsMarkdown(story: StoredStory, heading: string): string {
     `- **About:** ${subject.name} (${subject.kind}${subject.description ? `: ${subject.description}` : ''})` +
       (subject.url ? `, ${subject.url}` : ''),
     `- **Where:** ${story.placeLine}`,
+    story.request.preference?.requests.length &&
+      `- **Listener had asked:** ${story.request.preference.requests.map((request) => `"${request}"`).join('; ')}`,
     story.startedPos &&
       `- **Told:** from ${point(story.startedPos)}` +
         (story.endedPos ? ` to ${point(story.endedPos)}` : '') +

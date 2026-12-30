@@ -4,12 +4,54 @@ import type { Effort } from './models.ts';
 export type TravelMode = 'driving' | 'walking';
 export type StoryLength = 'short' | 'medium' | 'long';
 
+/** The kinds of subject the narrator can talk about. */
+export const CANDIDATE_KINDS = ['wikipedia', 'road', 'neighborhood', 'town', 'county', 'state', 'person'] as const;
+export type CandidateKind = (typeof CANDIDATE_KINDS)[number];
+
+/**
+ * What the listener has asked to hear more or less of on a trip, worked out from their requests
+ * (server/preferences.ts). The ranking uses the weights and topics to choose subjects
+ * (server/select.ts), and the storyteller gets the note (server/prompts.ts).
+ */
+export type ListenerPreference = {
+  /** The listener's requests on this trip, in their own words, oldest first. */
+  requests: string[];
+
+  /** For the storyteller: how to tell the stories and what to bring out, in a sentence or two. Empty for none. */
+  note: string;
+
+  /** A multiplier on each kind of subject's score, e.g. 0.3 for people when they asked for fewer: 1 leaves it as it is. */
+  kindWeights: Record<CandidateKind, number>;
+
+  /** Short words or phrases: a subject whose name or description mentions one is favored, or avoided. */
+  favor: string[];
+  avoid: string[];
+};
+
+/** No preference: every kind of subject weighed as usual, and nothing favored or avoided. */
+export const NO_PREFERENCE: ListenerPreference = {
+  requests: [],
+  note: '',
+  kindWeights: { wikipedia: 1, road: 1, neighborhood: 1, town: 1, county: 1, state: 1, person: 1 },
+  favor: [],
+  avoid: [],
+};
+
+/** What POST /api/preference answers: the preference after the listener's request, and what to say back. */
+export type PreferenceAnswer = {
+  preference: ListenerPreference;
+
+  /** A short sentence for the narrator to say, so the listener knows they were understood. */
+  acknowledgement: string;
+  usage: StoryUsage;
+};
+
 /** Something the narrator could talk about. */
 export type Candidate = {
   /** Stable id used to track what's been told, e.g. "wiki:12345" or "place:town:Metuchen". */
   id: string;
   name: string;
-  kind: 'wikipedia' | 'road' | 'neighborhood' | 'town' | 'county' | 'state' | 'person';
+  kind: CandidateKind;
 
   /** Short description, e.g. Wikipedia's "Borough in Middlesex County, New Jersey". */
   description?: string;
@@ -74,6 +116,9 @@ export type StoryRequest = {
 
   /** Recently told stories, newest first. */
   told: Told[];
+
+  /** What the listener has asked to hear more or less of on this trip, if anything. */
+  preference?: ListenerPreference;
 
   /** Force a particular subject (from the debug panel). */
   subjectId?: string;

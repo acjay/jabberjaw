@@ -9,27 +9,30 @@
 import { z } from 'zod';
 import type { LatLon } from './geo.ts';
 import { EFFORTS, STORY_MODEL_IDS } from './models.ts';
-import type {
-  Area,
-  Me,
-  PersonSpending,
-  StoredStory,
-  StoredTrip,
-  StoryEvent,
-  StoryPlayback,
-  Feedback,
-  StorySpeech,
-  StoryUsage,
-  TripStart,
-  TripSummary,
-  TripUpdate,
-  Candidate,
-  Capabilities,
-  Route,
-  ScoredCandidate,
-  Spot,
-  StoryRequest,
-  Told,
+import {
+  CANDIDATE_KINDS,
+  type Area,
+  type ListenerPreference,
+  type Me,
+  type PersonSpending,
+  type PreferenceAnswer,
+  type StoredStory,
+  type StoredTrip,
+  type StoryEvent,
+  type StoryPlayback,
+  type Feedback,
+  type StorySpeech,
+  type StoryUsage,
+  type TripStart,
+  type TripSummary,
+  type TripUpdate,
+  type Candidate,
+  type Capabilities,
+  type Route,
+  type ScoredCandidate,
+  type Spot,
+  type StoryRequest,
+  type Told,
 } from './types.ts';
 
 // ---------------------------------------------------------------------------------------------
@@ -62,7 +65,7 @@ export const CandidateSchema = z
   .object({
     id: z.string().meta({ example: 'place:town:Metuchen' }),
     name: z.string(),
-    kind: z.enum(['wikipedia', 'road', 'neighborhood', 'town', 'county', 'state', 'person']),
+    kind: z.enum(CANDIDATE_KINDS),
     description: z.string().optional(),
     extract: z.string().optional(),
     location: LatLonSchema.optional(),
@@ -155,6 +158,48 @@ export const ToldSchema = z
   .object({ subjectId: z.string(), subjectName: z.string(), title: z.string(), at: z.number() })
   .meta({ id: 'Told' }) satisfies z.ZodType<Told>;
 
+/** The most requests a trip's preference keeps, and the longest one: enough for a trip, small enough for a prompt. */
+export const MAX_REQUESTS = 12;
+export const MAX_REQUEST_CHARACTERS = 500;
+
+export const ListenerPreferenceSchema = z
+  .object({
+    requests: z.array(z.string().max(MAX_REQUEST_CHARACTERS)).max(MAX_REQUESTS),
+    note: z.string().max(1000),
+    kindWeights: z.object(
+      Object.fromEntries(CANDIDATE_KINDS.map((kind) => [kind, z.number().min(0).max(10)])) as Record<
+        (typeof CANDIDATE_KINDS)[number],
+        z.ZodNumber
+      >,
+    ),
+    favor: z.array(z.string().max(80)).max(20),
+    avoid: z.array(z.string().max(80)).max(20),
+  })
+  .meta({
+    id: 'ListenerPreference',
+    description: 'What the listener has asked to hear more or less of on this trip.',
+    example: {
+      requests: ['More about what used to be here, and fewer famous people'],
+      note: 'Bring out what each place used to be, and how it has been redeveloped.',
+      kindWeights: { wikipedia: 1, road: 1, neighborhood: 1, town: 1, county: 1, state: 1, person: 0.3 },
+      favor: ['factory', 'plant', 'redevelopment', 'former'],
+      avoid: [],
+    },
+  }) satisfies z.ZodType<ListenerPreference>;
+
+/** A listener's request, with the trip's preference so far, for POST /api/preference. */
+export const PreferenceRequestSchema = z
+  .object({
+    request: z
+      .string()
+      .trim()
+      .min(1, 'Say what you would like to hear.')
+      .max(MAX_REQUEST_CHARACTERS)
+      .meta({ example: 'More about what used to be here, and fewer famous people' }),
+    current: ListenerPreferenceSchema.optional().meta({ description: "The trip's preference so far, if any." }),
+  })
+  .meta({ id: 'PreferenceRequest' });
+
 export const StoryRequestSchema = z
   .object({
     position: LatLonSchema,
@@ -164,6 +209,7 @@ export const StoryRequestSchema = z
     length: Length,
     styleNotes: z.string().optional(),
     told: z.array(ToldSchema),
+    preference: ListenerPreferenceSchema.optional(),
     subjectId: z.string().optional(),
     model: StoryModel.optional(),
     effort: StoryEffort.optional(),
@@ -259,6 +305,14 @@ export const TripSummarySchema = TripStartSchema.extend({
 const StoryUsageSchema = z
   .record(z.string(), z.unknown())
   .meta({ id: 'StoryUsage' }) as unknown as z.ZodType<StoryUsage>;
+
+export const PreferenceAnswerSchema = z
+  .object({
+    preference: ListenerPreferenceSchema,
+    acknowledgement: z.string().meta({ example: 'Got it: more about what used to be here, and fewer people.' }),
+    usage: StoryUsageSchema,
+  })
+  .meta({ id: 'PreferenceAnswer' }) satisfies z.ZodType<PreferenceAnswer>;
 
 /** Feedback as given: missing fields are cleared. */
 export const FeedbackInputSchema = z

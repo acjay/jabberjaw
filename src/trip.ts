@@ -11,11 +11,12 @@
  * the way don't throw: they show up as `state.error`, and the loop tries again later.
  */
 import { distanceM, type LatLon } from '../shared/geo.ts';
-import type { Route, ScoredCandidate, StoryRequest, Told, TravelMode } from '../shared/types.ts';
+import type { ListenerPreference, Route, ScoredCandidate, StoryRequest, Told, TravelMode } from '../shared/types.ts';
 import { type Fix, GpsSource, type LocationSource, RouteSource, SpotSource } from './location.ts';
 import { androidApp, onNativeEvent, sleep } from './native.ts';
 import { Interlude } from './music.ts';
 import { Narrator } from './narrator.ts';
+import { askForPreference } from './preference-client.ts';
 import type { VoiceSettings } from './voice.ts';
 import { fetchRoute } from './route-client.ts';
 import { findSpot, placeText, type Place } from './spot.ts';
@@ -101,6 +102,13 @@ export type TripState = {
   candidates: ScoredCandidate[];
   chosenId?: string;
   history: Told[];
+
+  /** What the listener has asked to hear more or less of, kept until they clear it or the page reloads. */
+  preference?: ListenerPreference;
+
+  /** Whether a request is being worked out, and what was said back to the last one. */
+  isAsking: boolean;
+  acknowledgement?: string;
 };
 
 export class Trip {
@@ -130,6 +138,15 @@ export class Trip {
   /** How long, in seconds, the last story took from asking to its title: how early to ask for the next. */
   private leadS = FIRST_LEAD_S;
 
+  /** What to say back to the listener's last request, once the story being told has ended. */
+  private pendingAcknowledgement?: string;
+
+  /** Resolves when what is being said back to a request has been said, so a story does not cut it off. */
+  private acknowledging: Promise<void> = Promise.resolve();
+
+  /** Aborts the request being worked out, when another replaces it. */
+  private askAbort?: AbortController;
+
   /** A subject the listener picked in the debug panel, to be told next. */
   private requestedSubject?: string;
   private wakeLock?: WakeLockSentinel;
@@ -146,6 +163,7 @@ export class Trip {
       trail: [],
       stories: [],
       history: loadHistory().slice(0, HISTORY_SHOWN),
+      isAsking: false,
     };
     this.state.mode = this.travelMode();
 
@@ -280,6 +298,44 @@ export class Trip {
     this.wakeUp();
   };
 
+  /**
+   * Takes in what the listener asked for, in their words: from then on it shapes which subjects are
+   * chosen and how stories are told. The story asked for ahead of time is dropped, so the next one
+   * follows the request, and the narrator says back what it understood: now, between stories, or
+   * once the story being told ends. A failure shows as `state.error`.
+   */
+  ask = async (request: string) => {
+    const text = request.trim();
+    if (!text) return;
+
+    this.askAbort?.abort();
+    const abort = new AbortController();
+    this.askAbort = abort;
+    this.update({ isAsking: true, error: undefined });
+    try {
+      const answer = await askForPreference(text, this.state.preference, abort.signal);
+      if (abort.signal.aborted) return;
+
+      // A preference with no requests left is the usual stories: none at all.
+      const preference = answer.preference.requests.length ? answer.preference : undefined;
+      this.update({ preference, acknowledgement: answer.acknowledgement });
+      this.dropUpcoming();
+      this.sayBack(answer.acknowledgement);
+    } catch (error) {
+      if (!abort.signal.aborted) this.update({ error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      if (this.askAbort === abort) this.update({ isAsking: false });
+    }
+  };
+
+  /** Forgets what the listener asked for: stories are chosen and told as usual again. */
+  clearPreference = () => {
+    this.askAbort?.abort();
+    this.pendingAcknowledgement = undefined;
+    this.update({ preference: undefined, acknowledgement: undefined, isAsking: false });
+    this.dropUpcoming();
+  };
+
   forgetHistory = () => {
     clearHistory();
     this.update({ history: [] });
@@ -287,6 +343,22 @@ export class Trip {
 
   // -------------------------------------------------------------------------------------------
   // State
+
+  /**
+   * Says `acknowledgement` between stories: now, if the narrator is free, otherwise after the story
+   * being told. Not at all when no trip is running: the page shows it instead.
+   */
+  private sayBack(acknowledgement: string) {
+    const { phase } = this.state;
+    if (phase === 'off') return;
+
+    if (phase === 'resting' || phase === 'waiting') {
+      this.acknowledging = this.narrator.say(acknowledgement);
+      return;
+    }
+
+    this.pendingAcknowledgement = acknowledgement;
+  }
 
   private update(changes: Partial<TripState>) {
     this.state = { ...this.state, ...changes };
@@ -400,6 +472,16 @@ export class Trip {
       this.music.returnHome();
       if (this.settings.hasMusic) this.music.play();
 
+      // What the listener asked for during the story gets its answer now, before the pause.
+      const acknowledgement = this.pendingAcknowledgement;
+      this.pendingAcknowledgement = undefined;
+      if (acknowledgement) {
+        this.setPhase('resting');
+        this.acknowledging = this.narrator.say(acknowledgement);
+        await this.acknowledging;
+        if (!isLive()) break;
+      }
+
       // A skip lands here with an aborted signal: move straight on to the next story.
       if (!signal.aborted) {
         this.setPhase('resting');
@@ -435,6 +517,13 @@ export class Trip {
     if (!story) {
       this.setPhase('looking');
       story = new PreparedStory(this.storyRequest(fix, fix, subjectId), fix);
+    }
+
+    // Let the narrator finish saying back what the listener asked for.
+    await this.acknowledging;
+    if (signal.aborted) {
+      story.abort();
+      return false;
     }
 
     this.narrator.reset();
@@ -598,6 +687,7 @@ export class Trip {
       length: this.settings.length,
       styleNotes: this.settings.styleNotes,
       told: loadHistory().slice(0, 40),
+      preference: this.state.preference,
       subjectId,
       tripId: this.record?.tripId,
       storyId: crypto.randomUUID(),
