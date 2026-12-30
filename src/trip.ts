@@ -14,6 +14,7 @@ import { distanceM, type LatLon } from '../shared/geo.ts';
 import type { Route, ScoredCandidate, StoryRequest, Told, TravelMode } from '../shared/types.ts';
 import { type Fix, GpsSource, type LocationSource, RouteSource, SpotSource } from './location.ts';
 import { androidApp, onNativeEvent, sleep } from './native.ts';
+import { Interlude } from './music.ts';
 import { Narrator } from './narrator.ts';
 import type { VoiceSettings } from './voice.ts';
 import { fetchRoute } from './route-client.ts';
@@ -106,6 +107,9 @@ export class Trip {
   state: TripState;
   private listeners = new Set<() => void>();
   private narrator: Narrator;
+
+  /** The music between stories. */
+  private music = new Interlude();
   private source?: LocationSource;
 
   /** Recent fixes, for working out walking vs. driving. */
@@ -172,8 +176,14 @@ export class Trip {
 
   /** The settings changed: use them from now on. */
   updateSettings(settings: Settings) {
+    const wasMusicOn = this.settings.hasMusic;
     this.settings = settings;
     this.narrator.voice = this.voiceSettings();
+    if (wasMusicOn && !settings.hasMusic) this.music.stop();
+    else if (!wasMusicOn && settings.hasMusic && this.state.phase !== 'off' && this.state.phase !== 'telling') {
+      this.music.unlock();
+      this.music.play();
+    }
     this.update({});
   }
 
@@ -181,6 +191,7 @@ export class Trip {
   start = async () => {
     this.narrator.voice = this.voiceSettings();
     this.narrator.unlock(); // must happen inside the click
+    this.music.unlock();
     this.recentFixes = [];
     this.storyAbort = new AbortController();
     this.update({ error: undefined, isPaused: false, startFix: undefined, trail: [], stories: [] });
@@ -212,6 +223,9 @@ export class Trip {
     this.setupMediaSession();
 
     if (isFirstVisit()) await this.narrator.say(WELCOME);
+    if (mySession !== this.session) return;
+
+    if (this.settings.hasMusic) this.music.play();
     void this.runLoop(mySession);
   };
 
@@ -223,6 +237,7 @@ export class Trip {
     this.storyAbort.abort();
     this.dropUpcoming();
     this.narrator.reset();
+    this.music.stop();
     this.source?.stop();
     this.source = undefined;
     this.wakeUp();
@@ -239,8 +254,14 @@ export class Trip {
 
   togglePause = () => {
     const isPaused = !this.state.isPaused;
-    if (isPaused) this.narrator.pause();
-    else this.narrator.resume();
+    if (isPaused) {
+      this.narrator.pause();
+      this.music.pause();
+    } else {
+      this.narrator.resume();
+      this.music.resume();
+    }
+
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = isPaused ? 'paused' : 'playing';
     this.state = { ...this.state, isPaused };
     this.setPhase(this.state.phase);
@@ -375,6 +396,10 @@ export class Trip {
 
       if (!isLive()) break;
 
+      // Back to the music for the pause between stories, or into it, if it was turned on during the story.
+      this.music.returnHome();
+      if (this.settings.hasMusic) this.music.play();
+
       // A skip lands here with an aborted signal: move straight on to the next story.
       if (!signal.aborted) {
         this.setPhase('resting');
@@ -438,6 +463,9 @@ export class Trip {
             now: { subject: subject ? describeSubject(subject) : '', title: event.title, transcript: '' },
           });
           this.updateMediaSession(event.title, subject?.name);
+
+          // The story's words wait, queued, while the music leads into it.
+          void this.music.introduce(signal).then(this.narrator.hold());
           if (subject) {
             this.markStart(prepared.request.storyId ?? crypto.randomUUID(), event.title, subject);
 

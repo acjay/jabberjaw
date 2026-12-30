@@ -224,6 +224,15 @@ function SettingsPanel({ settings, capabilities, onChange, onForget }: SettingsP
           />
           Wait until I've moved ~100 ft before the first story
         </label>
+        <label className="check">
+          <input
+            name="hasMusic"
+            type="checkbox"
+            checked={settings.hasMusic}
+            onChange={(event) => onChange({ hasMusic: event.target.checked })}
+          />
+          Play music between stories
+        </label>
         <label>
           Style notes for the narrator
           <textarea
