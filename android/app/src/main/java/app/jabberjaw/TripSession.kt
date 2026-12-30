@@ -60,7 +60,7 @@ object TripSession {
     fun showProblem(message: String) {
         session?.setPlaybackState(
             PlaybackState.Builder(state(PlaybackState.STATE_ERROR))
-                .setErrorMessage(PlaybackState.ERROR_CODE_APP_ERROR, message)
+                .setErrorMessage(message)
                 .build(),
         )
     }
