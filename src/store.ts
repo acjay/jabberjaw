@@ -4,7 +4,7 @@ import { ToldSchema } from '../shared/schemas.ts';
 import type { StoryLength, Told, TravelMode } from '../shared/types.ts';
 import { presetSettings, ROUTES } from './routes.ts';
 import { placeFromText, type Place } from './spot.ts';
-import type { Engine } from './voice.ts';
+import { DEFAULT_SERVER_VOICE, type Engine } from './voice.ts';
 
 /** How fast a driver at a test spot is going: through town, or on the highway. */
 export type SpotSpeed = 'city' | 'highway';
@@ -64,8 +64,8 @@ export type TestSource = 'spot' | 'trip';
 const DEFAULTS: Settings = {
   length: 'medium',
   mode: 'auto',
-  engine: 'browser',
-  serverVoice: 'ash',
+  engine: 'server',
+  serverVoice: DEFAULT_SERVER_VOICE,
   rate: 1,
   gap: 4,
   shouldWaitForMovement: true,
@@ -128,12 +128,21 @@ const SavedSettings = z.object({
   tripMode: z.enum(['driving', 'walking']).catch(DEFAULTS.tripMode),
 }) satisfies z.ZodType<Omit<Settings, 'source' | 'testSource'>>;
 
+/**
+ * The version of the saved settings, bumped when an old default should give way to a new one:
+ * 2 since the OpenAI voice became the default.
+ */
+const SETTINGS_VERSION = 2;
+
+/** Saved settings as they were read, before checking: any field, from any version. */
+type SavedRecord = Partial<Record<keyof Settings | 'settingsVersion', unknown>>;
+
 const KEY = { settings: 'jj.settings', history: 'jj.history', welcomed: 'jj.welcomed' };
 
 /** The saved settings, with defaults for anything never set (or unreadable). */
 export function loadSettings(): Settings {
   try {
-    const saved: Partial<Record<keyof Settings, unknown>> = JSON.parse(localStorage.getItem(KEY.settings) ?? '{}');
+    const saved: SavedRecord = JSON.parse(localStorage.getItem(KEY.settings) ?? '{}');
     const { waitForMovement, ...read } = SavedSettings.parse(saved ?? {});
     const shouldWaitForMovement = (saved ?? {}).shouldWaitForMovement === undefined ? waitForMovement : undefined;
     return migrate(
@@ -151,7 +160,26 @@ export function loadSettings(): Settings {
  *   - Before trips were picked on the map, Test mode traveled fixed routes, saved by id: each is
  *     now a preset trip.
  */
-export function migrate(settings: Settings, saved: Partial<Record<keyof Settings, unknown>>): Settings {
+export function migrate(settings: Settings, saved: SavedRecord): Settings {
+  const voiced = migrateVoice(settings, saved);
+  return migrateSource(voiced, saved);
+}
+
+/**
+ * Settings saved before the OpenAI voice became the default (settings version 1) kept the device's
+ * voice only because it was the default then: they move to the new default. A device voice picked
+ * by name is kept.
+ */
+function migrateVoice(settings: Settings, saved: SavedRecord): Settings {
+  const version = typeof saved.settingsVersion === 'number' ? saved.settingsVersion : 1;
+  const hasPickedDeviceVoice = typeof saved.browserVoice === 'string';
+  if (version >= 2 || settings.engine !== 'browser' || hasPickedDeviceVoice) return settings;
+
+  return { ...settings, engine: 'server' };
+}
+
+/** The Live or Test source, from the way earlier versions saved it. */
+function migrateSource(settings: Settings, saved: SavedRecord): Settings {
   const oldTestSource = saved.testSource ?? (saved.source !== 'gps' ? saved.source : undefined);
   const preset = ROUTES.find((route) => route.id === oldTestSource);
   if (preset) {
@@ -164,9 +192,9 @@ export function migrate(settings: Settings, saved: Partial<Record<keyof Settings
   return { ...settings, testSource, source: saved.source === undefined ? settings.source : source };
 }
 
-/** Save every setting. */
+/** Save every setting, marked with the version they were saved by (see `migrate`). */
 export function saveSettings(settings: Settings) {
-  localStorage.setItem(KEY.settings, JSON.stringify(settings));
+  localStorage.setItem(KEY.settings, JSON.stringify({ ...settings, settingsVersion: SETTINGS_VERSION }));
 }
 
 /** Stories already told, newest first. Kept across sessions so we don't repeat ourselves. */

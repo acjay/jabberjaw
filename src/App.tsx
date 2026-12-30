@@ -35,13 +35,13 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
       .catch(() => NO_CAPABILITIES)
       .then((answer) => {
         setCapabilities(answer);
-
-        // Not saved: the OpenAI voice may work again on another deployment.
-        if (!answer.voice.server) setSettings((current) => ({ ...current, engine: 'browser' as const }));
       });
   }, []);
 
-  useEffect(() => trip.updateSettings(settings), [trip, settings]);
+  // Without OpenAI on this deployment, the device's voice. The choice itself is kept as it is,
+  // for a deployment that has it.
+  const usedSettings = capabilities.voice.server ? settings : { ...settings, engine: 'browser' as const };
+  useEffect(() => trip.updateSettings(usedSettings), [trip, usedSettings.engine, settings]);
 
   /** A change in the settings form: save it, and use it. */
   const changeSettings = (changes: Partial<Settings>) => {
@@ -96,7 +96,7 @@ export function App({ trip, initialSettings }: { trip: Trip; initialSettings: Se
         <TripStories trail={state.trail} stories={state.stories} position={isOn ? state.fix : undefined} />
 
         <SettingsPanel
-          settings={settings}
+          settings={usedSettings}
           capabilities={capabilities}
           onChange={changeSettings}
           onForget={() => {
