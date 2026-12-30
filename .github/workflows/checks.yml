@@ -1,0 +1,28 @@
+# Checks every push and pull request the way the shared workflow asks before each commit: the
+# formatter, the type checker, the tests, and a production build. Cloudflare's own build only runs
+# `vite build`, which does not type-check, so without this a type error can pass every check.
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Format
+        run: npm run format:check
+      - name: Type-check
+        run: npm run check
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
