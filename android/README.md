@@ -15,8 +15,12 @@ through a bridge (`Bridge.kt`, and `src/native.ts` on the web app's side):
   app's web view has no speech of its own;
 - **timers** for the pauses between stories, since a web page's timers slow to a crawl with the
   screen off;
-- **the trip's notification,** with Pause, Skip and Stop, which runs as a foreground service and
-  so keeps the app, and the trip, running.
+- **the trip's notification,** with Pause, Skip, Ask and Stop, which runs as a foreground service
+  and so keeps the app, and the trip, running;
+- **a media session,** which shows the trip in Android Auto, on the lock screen and to headset
+  buttons;
+- **speech recognition,** for spoken requests ("more about old factories"), since the web view has
+  none.
 
 ## Getting it on your phone
 
@@ -51,10 +55,28 @@ Without them, the build is still made and kept on the run, but not uploaded.
    Access's sign-in page. Enter your email address, then the code it emails you. (Google sign-in
    refuses an in-app browser, so use the emailed code.)
 2. **Start** a trip in Live mode, and **allow** location ("While using the app" is enough, since
-   the trip runs in the foreground) and notifications. The notification has **Pause**, **Skip** and
-   **Stop**.
-3. **Leave it running:** Back puts the app in the background rather than closing it, so as not to
+   the trip runs in the foreground) and notifications. The notification has **Pause**, **Skip**,
+   **Ask** and **Stop**.
+3. **Ask for something,** e.g. "more about old factories, fewer people": press **Speak** under the
+   trip's controls (the first time, allow the microphone), or **Ask** on the notification or in
+   the car, and say it. The narrator pauses while you speak, then says back what it understood.
+4. **Leave it running:** Back puts the app in the background rather than closing it, so as not to
    end a trip. Swiping it away from the recent apps ends the trip.
+
+## In the car (Android Auto)
+
+Jabberjaw shows in Android Auto as a media app. Its player shows the story being told, with
+**Pause**, **Skip** and **Ask**; its one item, **Tell me about where I am**, starts a trip. "Hey
+Google, play more about rivers on Jabberjaw" starts a trip with that request, if one isn't going.
+
+- **Start on the phone first.** The trip runs in the app's screen, so open Jabberjaw on the phone
+  before you drive. If it isn't open, the car says so: Android doesn't let an app open its own
+  screen from the background.
+- **Allow the microphone once** (press **Speak** on the phone), so that **Ask** works in the car.
+- **Sideloaded apps are hidden in Android Auto** until you allow them: in the Android Auto
+  settings on the phone, tap the version number repeatedly to turn on developer settings, then in
+  its menu choose **Developer settings** and turn on **Unknown sources**. An app installed from
+  Google Play wouldn't need this.
 
 **Another server,** such as a branch's preview: open **Settings** in the web app, then **Use
 another server**, and enter its address, e.g. `claude-my-branch-jabberjaw.alanjay1.workers.dev`.

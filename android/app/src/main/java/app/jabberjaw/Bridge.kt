@@ -15,15 +15,22 @@ import android.webkit.WebView
 import kotlinx.coroutines.CoroutineScope
 import org.json.JSONObject
 
-/** The version of the bridge, which the web app reads to know what this build offers (src/native.ts). */
-private const val BRIDGE_VERSION = 1
+/**
+ * The version of the bridge, which the web app reads to know what this build offers (src/native.ts).
+ * 2 added `hearRequest`, the `heard`, `heardError`, `request` and `requestError` events, and the
+ * `start` control.
+ */
+private const val BRIDGE_VERSION = 2
 
 /** How often, at most, Android sends a location: every 2 seconds, or 5 meters. */
 private const val LOCATION_INTERVAL_MS = 2_000L
 private const val LOCATION_MIN_DISTANCE_M = 5f
 
-/** The request code for asking for the location and notification permissions. */
+/** The request code for asking for the location, notification and microphone permissions. */
 const val PERMISSIONS_REQUEST = 1
+
+/** How long a problem stays where the car shows the player, before the player comes back. */
+private const val PROBLEM_SHOWN_MS = 4_000L
 
 /**
  * The bridge between the web app and the phone: the web app calls the methods marked
@@ -49,6 +56,10 @@ class Bridge(
     private val timers = mutableMapOf<String, Runnable>()
     private val speaker = Speaker(activity, scope, server) { id -> send(JSONObject().put("type", "speechDone").put("id", id)) }
     private val locations = activity.getSystemService(LocationManager::class.java)
+    private val listener = Listener(activity)
+
+    /** The web app's request to hear a request that waits on the microphone permission: its id. */
+    private var pendingHearId: String? = null
 
     /** Whether the web app wants locations, so they start once the permission is granted. */
     private var isLocationWanted = false
@@ -58,9 +69,16 @@ class Bridge(
     private val locationListener = LocationListener { location -> send(fixEvent(location)) }
 
     init {
-        TripService.onControl = { action ->
-            val pauseOrPlay = if (isPaused) "play" else "pause"
-            send(JSONObject().put("type", "control").put("action", if (action == TripService.TOGGLE_PAUSE) pauseOrPlay else action))
+        TripService.onControl = { action, text ->
+            when (action) {
+                TripService.TOGGLE_PAUSE -> control(if (isPaused) "play" else "pause")
+
+                // Play with no trip going, e.g. from the car: start one.
+                TripService.ACTION_PLAY -> control(if (TripService.isRunning) "play" else "start")
+                TripService.ACTION_ASK -> hearFromButton()
+                TripService.ACTION_REQUEST -> if (!text.isNullOrBlank()) send(JSONObject().put("type", "request").put("text", text))
+                else -> control(action)
+            }
         }
     }
 
@@ -129,6 +147,21 @@ class Bridge(
     @JavascriptInterface
     fun clearTimer(id: String) = onMain { timers.remove(id)?.let(main::removeCallbacks) }
 
+    /**
+     * Listens for one spoken request, for the web app's Speak button: a `heard` event with what was
+     * said follows, or a `heardError` event saying why nothing was. Asks for the microphone first if
+     * needed. Since bridge version 2.
+     */
+    @JavascriptInterface
+    fun hearRequest(id: String) = onMain {
+        if (listener.hasPermission()) {
+            hear(id)
+        } else {
+            pendingHearId = id
+            activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), PERMISSIONS_REQUEST)
+        }
+    }
+
     @JavascriptInterface
     fun tripStarted() = onMain {
         if (!hasNotificationPermission()) askForPermissions()
@@ -141,8 +174,19 @@ class Bridge(
     @JavascriptInterface
     fun nowPlaying(title: String, subtitle: String) = onMain { TripService.show(title, subtitle) }
 
-    /** The answer to `askForPermissions`, passed on by the activity. */
+    /** The answer to a request for permissions, passed on by the activity. */
     fun onPermissionsAnswered() {
+        pendingHearId?.let { id ->
+            pendingHearId = null
+            if (listener.hasPermission()) {
+                // The trip's service started without the microphone: give it the microphone, for the Ask button.
+                if (TripService.isRunning) TripService.start(activity)
+                hear(id)
+            } else {
+                send(JSONObject().put("type", "heardError").put("id", id).put("message", "Jabberjaw needs the microphone to hear you."))
+            }
+        }
+
         if (!isLocationWanted) return
 
         if (hasLocationPermission()) {
@@ -160,6 +204,7 @@ class Bridge(
 
     /** Stops everything: the activity is going away. */
     fun shutdown() {
+        listener.cancel()
         stopLocation()
         timers.values.forEach(main::removeCallbacks)
         timers.clear()
@@ -192,6 +237,46 @@ class Bridge(
         if (location.hasSpeed()) fix.put("speed", location.speed.toDouble())
         return fix
     }
+
+    /** Hears a request for the web app's Speak button, with the story paused while listening. */
+    private fun hear(id: String) = listenPaused(
+        onHeard = { text -> send(JSONObject().put("type", "heard").put("id", id).put("text", text)) },
+        onFailed = { message -> send(JSONObject().put("type", "heardError").put("id", id).put("message", message)) },
+    )
+
+    /** Hears a request for the Ask button on the notification or in the car, and passes it to the web app. */
+    private fun hearFromButton() {
+        if (!listener.hasPermission()) {
+            val message = "Allow the microphone: press Speak in Jabberjaw on your phone once."
+            TripSession.showProblem(message)
+            send(JSONObject().put("type", "requestError").put("message", message))
+            return
+        }
+
+        listenPaused(
+            onHeard = { text -> send(JSONObject().put("type", "request").put("text", text)) },
+            onFailed = { message ->
+                TripSession.showProblem(message)
+                send(JSONObject().put("type", "requestError").put("message", message))
+                // Put the player back as it was, once the car has shown the problem.
+                main.postDelayed({ TripSession.showPlaying(activity, TripService.isRunning, isPaused) }, PROBLEM_SHOWN_MS)
+            },
+        )
+    }
+
+    /**
+     * Listens with the narrator paused, so the microphone does not hear the story, then lets it go
+     * on, unless the listener paused it meanwhile.
+     */
+    private fun listenPaused(onHeard: (String) -> Unit, onFailed: (String) -> Unit) {
+        val wasPaused = isPaused
+        if (!wasPaused) speaker.pause()
+        val resume = { if (!wasPaused && !isPaused) speaker.resume() }
+        listener.listen(onHeard = { text -> resume(); onHeard(text) }, onFailed = { message -> resume(); onFailed(message) })
+    }
+
+    /** Sends a control to the web app, as if its own button had been pressed. */
+    private fun control(action: String) = send(JSONObject().put("type", "control").put("action", action))
 
     private fun setPaused(paused: Boolean) {
         isPaused = paused
