@@ -3,13 +3,16 @@
  *   - Nominatim (OpenStreetMap) reverse geocoding: the road, neighborhood, town, county, state.
  *   - Wikipedia geosearch: articles with coordinates near the traveler.
  *   - Wikipedia's lists of notable people for the town and neighborhood (people.ts).
+ *   - OpenStreetMap's Overpass API: the rivers, lakes and landforms being passed (geography.ts).
  *
  * Both services have usage policies (identify yourself, Nominatim ≤ 1 req/s). Fine for a
  * prototype; a real deployment would want its own geocoder or a paid provider.
  */
 import { bearingDeg, distanceM, type LatLon } from '../shared/geo.ts';
 import type { Candidate, Spot } from '../shared/types.ts';
+import { naturalFeatures, wikipediaTitleFor } from './geography.ts';
 import { notablePeople } from './people.ts';
+import { withExamples } from '../src/regex.ts';
 
 export const USER_AGENT = 'Jabberjaw/0.1 (location-aware narration prototype)';
 const WIKI_API = 'https://en.wikipedia.org/w/api.php';
@@ -36,10 +39,11 @@ export type Surroundings = {
  * The entry point: what's around a point, as the place and every candidate subject (the road,
  * the town, the county, nearby Wikipedia articles), not yet scored.
  *
- * Asks Nominatim and Wikipedia at once, then, once it knows the town, Wikipedia for the people
- * connected to it. None failing is fatal: without a geocode the place is just the coordinates,
- * and without Wikipedia there are only the place's own candidates. `radiusM` limits the Wikipedia
- * search, up to its 10 km maximum.
+ * Asks Nominatim, Wikipedia and Overpass at once, then, once it knows the town, Wikipedia for the
+ * people connected to it. None failing is fatal: without a geocode the place is just the
+ * coordinates, and without Wikipedia there are only the place's own candidates. `radiusM` limits
+ * the Wikipedia search, up to its 10 km maximum, and the search for geography, up to
+ * GEOGRAPHY_RADIUS_M.
  */
 export async function gatherSurroundings(pos: LatLon, radiusM: number): Promise<Surroundings> {
   const articlesNearby = nearbyArticles(pos, radiusM).catch((error) => {
@@ -50,9 +54,42 @@ export async function gatherSurroundings(pos: LatLon, radiusM: number): Promise<
     console.warn('Reverse geocoding failed:', error);
     return { line: `${pos.lat.toFixed(4)}, ${pos.lon.toFixed(4)}` } as Place;
   });
-  const [articles, people] = await Promise.all([articlesNearby, peopleOf(place)]);
+  const featuresNearby = naturalFeatures(pos, Math.min(radiusM, GEOGRAPHY_RADIUS_M));
+  const [articles, people, features] = await Promise.all([articlesNearby, peopleOf(place), featuresNearby]);
+  const others = mergeFeatures(features, articles);
 
-  return { place, candidates: [...mergeCandidates(place, articles), ...people] };
+  return { place, candidates: [...mergeCandidates(place, others), ...features, ...people] };
+}
+
+/** A geography subject's id that is a Wikidata item, e.g. "geo:Q1365063". */
+const WIKIDATA_ID = withExamples(/^geo:(?<item>Q\d+)$/, {
+  matches: { 'geo:Q1365063': { item: 'Q1365063' } },
+  rejects: ['geo:river:Mill Brook', 'wiki:12345'],
+});
+
+/** How far to look for geography: rivers and lakes matter when they are passed, not on the horizon. */
+const GEOGRAPHY_RADIUS_M = 4000;
+
+/**
+ * Folds the Wikipedia articles about the rivers, lakes and landforms found in OpenStreetMap into
+ * those features: an article about one becomes its background, and its size its weight, rather than
+ * a second subject placed at the article's single point. Returns the articles left over, and fills
+ * in the features it matched.
+ */
+export function mergeFeatures(features: Candidate[], articles: Candidate[]): Candidate[] {
+  return articles.filter((article) => {
+    const feature = features.find(
+      (candidate) => candidate.wikiTitles?.includes(article.name) || candidate.name === article.name,
+    );
+    if (!feature) return true;
+
+    feature.isMajor = true;
+    feature.articleBytes = article.articleBytes;
+    feature.wikiTitles = [article.name];
+    feature.url ??= article.url;
+    feature.description ??= article.description;
+    return false;
+  });
 }
 
 /** How long to wait for a place's people: they're a garnish, and shouldn't hold up a story. */
@@ -322,7 +359,12 @@ export function parseGeosearch(data: any): Candidate[] {
 export async function enrich(subject: Candidate): Promise<Candidate> {
   if (subject.extract) return subject;
 
-  const titles = subject.kind === 'wikipedia' ? [subject.name] : (subject.wikiTitles ?? []);
+  // A river, lake or landform linked only to Wikidata: find its article there.
+  const wikidataId =
+    subject.kind === 'geography' && !subject.wikiTitles?.length && subject.id.match(WIKIDATA_ID)?.groups?.item;
+  const linked = wikidataId ? await wikipediaTitleFor(wikidataId) : undefined;
+
+  const titles = subject.kind === 'wikipedia' ? [subject.name] : linked ? [linked] : (subject.wikiTitles ?? []);
 
   for (const title of titles) {
     try {

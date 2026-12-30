@@ -21,7 +21,20 @@ export const TUNING = {
   areaWeight: {
     driving: { road: 2.2, neighborhood: 1.2, town: 2.0, county: 0.9, state: 0.6 },
     walking: { road: 1.0, neighborhood: 2.2, town: 1.5, county: 0.6, state: 0.3 },
-  } as Record<TravelMode, Record<Exclude<Candidate['kind'], 'wikipedia' | 'person'>, number>>,
+  } as Record<TravelMode, Record<Exclude<Candidate['kind'], 'wikipedia' | 'person' | 'geography'>, number>>,
+  /**
+   * The rivers, lakes and landforms being passed (server/geography.ts). A major one (linked to
+   * Wikipedia) starts at `major`, enough to beat the town when the road crosses it; any other at
+   * `minor`. Each then fades with the distance to its nearest point, as an article does, though
+   * peaks and ranges, which are seen from far off, fade over `farSeenStretch` times the distance.
+   */
+  geography: {
+    major: { driving: 2.8, walking: 2.4 } as Record<TravelMode, number>,
+    minor: { driving: 0.9, walking: 1.0 } as Record<TravelMode, number>,
+    farSeenStretch: 3,
+  },
+  /** After a story about geography, more geography's score is multiplied by this, for variety. */
+  geographyAfterGeography: 0.4,
   /**
    * A notable person connected to the town or neighborhood starts from this, times how much there
    * is to say about them (their article's size, like a nearby article's). Low, so people are mixed
@@ -73,6 +86,23 @@ export function scoreCandidates(
   // Whether either of the last two stories was about a person (`told` is newest first).
   const wasPersonJustTold = req.told.slice(0, 2).some((told) => told.subjectId.startsWith('person:'));
 
+  // Whether the last story was about geography: two in a row would crowd out the rest.
+  const wasGeographyJustTold = !!req.told[0]?.subjectId.startsWith('geo:');
+
+  // When moving, what's ahead gets a boost and what's behind a cut. Something within 50 m has no
+  // meaningful direction, so it's left alone.
+  const directionFactor = (candidate: Candidate, distance: number): { label: string; factor: number } | undefined => {
+    if (!moving || candidate.bearing == null || distance <= 50) return undefined;
+
+    const diff = angleDiff(req.heading!, candidate.bearing);
+    const heading = TUNING.heading;
+    const direction = diff <= heading.aheadDeg ? 'ahead' : diff <= heading.sideDeg ? 'beside' : 'behind';
+    return {
+      label: direction,
+      factor: { ahead: heading.ahead, beside: heading.side, behind: heading.behind }[direction],
+    };
+  };
+
   return candidates
     .map((candidate) => {
       // Each factor that shapes the score adds a note here, for the debug panel's "why".
@@ -91,15 +121,38 @@ export function scoreCandidates(
         score *= nearness;
         parts.push(`dist ×${nearness.toFixed(2)}`);
 
-        // When moving, what's ahead gets a boost and what's behind a cut. Something within 50 m
-        // has no meaningful direction, so it's left alone.
-        if (moving && candidate.bearing != null && distance > 50) {
-          const diff = angleDiff(req.heading!, candidate.bearing);
-          const heading = TUNING.heading;
-          const direction = diff <= heading.aheadDeg ? 'ahead' : diff <= heading.sideDeg ? 'beside' : 'behind';
-          const factor = { ahead: heading.ahead, beside: heading.side, behind: heading.behind }[direction];
-          score *= factor;
-          parts.push(`${direction} ×${factor}`);
+        const direction = directionFactor(candidate, distance);
+        if (direction) {
+          score *= direction.factor;
+          parts.push(`${direction.label} ×${direction.factor}`);
+        }
+      } else if (candidate.kind === 'geography') {
+        // A river, lake or landform starts from whether it is a major one, then fades with the
+        // distance to its nearest point, like an article; peaks and ranges are seen from farther.
+        const weights = TUNING.geography;
+        score = (candidate.isMajor ? weights.major : weights.minor)[mode];
+        parts.push(`${candidate.isMajor ? 'major' : 'minor'} ${candidate.description ?? 'feature'} ${score}`);
+
+        const isFarSeen = candidate.description?.startsWith('peak') || candidate.description === 'mountain range';
+        const distance = candidate.distanceM ?? 0;
+        const nearness = 1 / (1 + (distance / (isFarSeen ? half * weights.farSeenStretch : half)) ** 2);
+        score *= nearness;
+        parts.push(`dist ×${nearness.toFixed(2)}`);
+
+        // A feature right under the traveler (the river the road is crossing) is in view now, so it
+        // counts as much as one ahead; the moment passes quickly.
+        const direction =
+          moving && distance <= 50
+            ? { label: 'here', factor: TUNING.heading.ahead }
+            : directionFactor(candidate, distance);
+        if (direction) {
+          score *= direction.factor;
+          parts.push(`${direction.label} ×${direction.factor}`);
+        }
+
+        if (wasGeographyJustTold) {
+          score *= TUNING.geographyAfterGeography;
+          parts.push(`after geography ×${TUNING.geographyAfterGeography}`);
         }
       } else if (candidate.kind === 'person') {
         // A person has no place of their own: they come with the town, so distance doesn't apply.

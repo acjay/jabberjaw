@@ -5,7 +5,16 @@ export type TravelMode = 'driving' | 'walking';
 export type StoryLength = 'short' | 'medium' | 'long';
 
 /** The kinds of subject the narrator can talk about. */
-export const CANDIDATE_KINDS = ['wikipedia', 'road', 'neighborhood', 'town', 'county', 'state', 'person'] as const;
+export const CANDIDATE_KINDS = [
+  'wikipedia',
+  'road',
+  'neighborhood',
+  'town',
+  'county',
+  'state',
+  'person',
+  'geography',
+] as const;
 export type CandidateKind = (typeof CANDIDATE_KINDS)[number];
 
 /**
@@ -32,7 +41,7 @@ export type ListenerPreference = {
 export const NO_PREFERENCE: ListenerPreference = {
   requests: [],
   note: '',
-  kindWeights: { wikipedia: 1, road: 1, neighborhood: 1, town: 1, county: 1, state: 1, person: 1 },
+  kindWeights: { wikipedia: 1, road: 1, neighborhood: 1, town: 1, county: 1, state: 1, person: 1, geography: 1 },
   favor: [],
   avoid: [],
 };
@@ -74,6 +83,9 @@ export type Candidate = {
   /** A person: the place they're connected to, and what its article's list says about them. */
   connectedTo?: string;
   connection?: string;
+
+  /** Geography: whether the feature is a major one, linked to Wikipedia or Wikidata in OpenStreetMap. */
+  isMajor?: boolean;
 };
 
 export type ScoredCandidate = Candidate & {

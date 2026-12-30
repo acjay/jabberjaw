@@ -78,6 +78,9 @@ export const CandidateSchema = z
     connection: z.string().optional().meta({
       description: "A person: what the place's article says about them, e.g. who they are and how they're connected.",
     }),
+    isMajor: z.boolean().optional().meta({
+      description: 'Geography: whether the feature is a major one, linked to Wikipedia or Wikidata in OpenStreetMap.',
+    }),
   })
   .meta({ id: 'Candidate' }) satisfies z.ZodType<Candidate>;
 
@@ -167,9 +170,10 @@ export const ListenerPreferenceSchema = z
     requests: z.array(z.string().max(MAX_REQUEST_CHARACTERS)).max(MAX_REQUESTS),
     note: z.string().max(1000),
     kindWeights: z.object(
-      Object.fromEntries(CANDIDATE_KINDS.map((kind) => [kind, z.number().min(0).max(10)])) as Record<
+      // A kind added since a preference was saved counts as usual.
+      Object.fromEntries(CANDIDATE_KINDS.map((kind) => [kind, z.number().min(0).max(10).default(1)])) as Record<
         (typeof CANDIDATE_KINDS)[number],
-        z.ZodNumber
+        z.ZodDefault<z.ZodNumber>
       >,
     ),
     favor: z.array(z.string().max(80)).max(20),
@@ -181,7 +185,7 @@ export const ListenerPreferenceSchema = z
     example: {
       requests: ['More about what used to be here, and fewer famous people'],
       note: 'Bring out what each place used to be, and how it has been redeveloped.',
-      kindWeights: { wikipedia: 1, road: 1, neighborhood: 1, town: 1, county: 1, state: 1, person: 0.3 },
+      kindWeights: { wikipedia: 1, road: 1, neighborhood: 1, town: 1, county: 1, state: 1, person: 0.3, geography: 1 },
       favor: ['factory', 'plant', 'redevelopment', 'former'],
       avoid: [],
     },
