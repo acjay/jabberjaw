@@ -7,7 +7,8 @@
  */
 import { z } from '@hono/zod-openapi';
 import type { LatLon } from '../shared/geo.ts';
-import type { Told } from '../shared/types.ts';
+import { describeIssues, ListenerPreferenceSchema } from '../shared/schemas.ts';
+import { NO_PREFERENCE, type ListenerPreference, type Told } from '../shared/types.ts';
 
 export * from '../shared/schemas.ts';
 
@@ -56,4 +57,35 @@ export const ToldIds = z
   .openapi({
     description: 'Subject ids already told about, comma-separated, e.g. place:town:Metuchen,wiki:12345.',
     example: '',
+  });
+
+/** A listener's preference, as the JSON that POST /api/preference answers with. */
+export const PreferenceParam = z
+  .string()
+  .transform((text, context): ListenerPreference => {
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      context.addIssue({ code: 'custom', message: "The preference isn't JSON." });
+      return z.NEVER;
+    }
+
+    const parsed = ListenerPreferenceSchema.safeParse(json);
+    if (!parsed.success) {
+      context.addIssue({ code: 'custom', message: `The preference isn't valid: ${describeIssues(parsed.error)}` });
+      return z.NEVER;
+    }
+
+    return parsed.data;
+  })
+  .openapi({
+    description:
+      'What the listener asked for, as the `preference` that POST /api/preference answers with, as JSON. Changes ' +
+      'the scores, and the prompt.',
+    example: JSON.stringify({
+      ...NO_PREFERENCE,
+      requests: ['fewer people'],
+      kindWeights: { ...NO_PREFERENCE.kindWeights, person: 0.3 },
+    }),
   });

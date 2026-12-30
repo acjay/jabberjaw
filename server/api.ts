@@ -24,6 +24,7 @@ import {
   updateTrip,
 } from './history.ts';
 import { addPlaygroundRoutes } from './playground.ts';
+import { interpretRequest } from './preferences.ts';
 import { dailyLimitUsd, identify, type Person } from './identity.ts';
 import { charge, overLimit } from './limits.ts';
 import { findRoute } from './route.ts';
@@ -46,6 +47,8 @@ import {
   Mode,
   RouteSchema,
   SpotSchema,
+  PreferenceAnswerSchema,
+  PreferenceRequestSchema,
   StoryRequestSchema,
 } from './schemas.ts';
 import { scoreCandidates, TUNING } from './select.ts';
@@ -163,6 +166,44 @@ api.openapi(
       'Content-Type': 'application/x-ndjson',
       'Cache-Control': 'no-store',
     });
+  },
+);
+
+api.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/preference',
+    tags: [TAG],
+    summary: "Take in a listener's request for the stories to come",
+    description:
+      'Turns a request such as "more about old factories, fewer people" into the trip\'s preference: weights and ' +
+      "topics for choosing subjects, and a note for the storyteller. Send the trip's preference so far as " +
+      "`current`, and the answer's `preference` with each later story request. Asks Claude, so it costs a little.",
+    request: { body: { required: true, content: { 'application/json': { schema: PreferenceRequestSchema } } } },
+    responses: {
+      200: {
+        description: 'The preference after the request, and a sentence to say back',
+        content: { 'application/json': { schema: PreferenceAnswerSchema } },
+      },
+      400: { description: 'No request given', content: { 'application/json': { schema: ErrorSchema } } },
+      429: { description: "Today's limit is used up", content: { 'application/json': { schema: ErrorSchema } } },
+      502: { description: 'Claude could not work it out', content: { 'application/json': { schema: ErrorSchema } } },
+    },
+  }),
+  async (context) => {
+    const person = context.get('person');
+    const refusal = await overLimit(person);
+    if (refusal) return context.json({ error: refusal, help: HELP }, 429);
+
+    const { request, current } = context.req.valid('json');
+    try {
+      const answer = await interpretRequest(request, current);
+      charge((work) => context.executionCtx.waitUntil(work), person, 'story', answer.usage.costUsd ?? 0);
+      return context.json(answer, 200);
+    } catch (error) {
+      console.error('[preference]', error);
+      return context.json({ error: error instanceof Error ? error.message : String(error), help: HELP }, 502);
+    }
   },
 );
 

@@ -23,6 +23,7 @@ import {
   ScoresSchema,
   StoryEffort,
   StoryModel,
+  PreferenceParam,
   ToldIds,
 } from './schemas.ts';
 import { scoreCandidates, TUNING } from './select.ts';
@@ -61,6 +62,7 @@ const TravelerQuery = z.object({
     .openapi({ description: 'Meters a second. Defaults to 25 driving or 1.4 walking.' }),
   radius: Radius.optional().openapi({ description: 'Meters to search. Defaults to 8 km driving or 600 m walking.' }),
   told: ToldIds.optional(),
+  preference: PreferenceParam.optional(),
   jitter: z
     .enum(['on', 'off'])
     .default('off')
@@ -361,6 +363,7 @@ async function scoreAround(traveler: Traveler) {
     heading: traveler.heading,
     speed: speedOf(traveler),
     told: traveler.told ?? [],
+    preference: traveler.preference,
   };
   const scored = scoreCandidates(candidates, request, random);
 
@@ -388,6 +391,7 @@ async function chooseSubject(query: StoryInputs) {
     length: query.length,
     styleNotes: query.style,
     told: query.told ?? [],
+    preference: query.preference,
     model: query.model,
     effort: query.effort,
   };
