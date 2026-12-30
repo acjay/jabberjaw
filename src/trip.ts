@@ -171,13 +171,30 @@ export class Trip {
       if (document.visibilityState === 'visible' && this.state.phase !== 'off') void this.requestWakeLock();
     });
 
-    // The Android app's notification buttons, as the lock screen's media controls are below.
+    // The Android app's notification buttons and Android Auto's, as the lock screen's media controls
+    // are below; and requests spoken to the app or the car.
     onNativeEvent((event) => {
-      if (event.type !== 'control' || this.state.phase === 'off') return;
+      if (event.type === 'request') {
+        if (this.state.phase === 'off') this.start();
+        void this.ask(event.text);
+        return;
+      }
+
+      if (event.type === 'requestError') {
+        this.update({ error: event.message });
+        return;
+      }
+
+      if (event.type !== 'control') return;
+
+      if (this.state.phase === 'off') {
+        if (event.action === 'start' || event.action === 'play') this.start();
+        return;
+      }
 
       if (event.action === 'stop') this.stop();
       else if (event.action === 'skip') this.skip();
-      else if ((event.action === 'pause') !== this.state.isPaused) this.togglePause();
+      else if (event.action !== 'start' && (event.action === 'pause') !== this.state.isPaused) this.togglePause();
     });
   }
 

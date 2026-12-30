@@ -1,21 +1,25 @@
 /**
- * Hearing a listener's request by voice, with the browser's own speech recognition (the Web Speech
- * API, https://developer.mozilla.org/docs/Web/API/SpeechRecognition): Chrome and Safari have it,
- * Firefox and Android's web view do not.
+ * Hearing a listener's request by voice: in the Android app, with the phone's speech recognizer
+ * through the bridge (bridge version 2 and later); in a browser, with its own speech recognition
+ * (the Web Speech API, https://developer.mozilla.org/docs/Web/API/SpeechRecognition), which Chrome
+ * and Safari have and Firefox and Android's web view do not.
  *
  * The entry points are `canHearRequests`, which says whether this browser can, and
  * `hearRequest`, which listens for one utterance and resolves with what was said. It rejects with
  * a sentence to show when nothing was heard or the microphone was refused.
  */
-import { androidApp } from './native.ts';
+import { androidApp, androidHearing, nativeId, onNativeEvent } from './native.ts';
 
-/** The part of the browser's SpeechRecognition that this uses: TypeScript's DOM types leave the constructor out. */
+/**
+ * The part of the browser's SpeechRecognition that this uses, declared here rather than taken from
+ * the DOM's types, which leave the constructor out and which the tests, run without a DOM, lack.
+ */
 type Recognition = {
   lang: string;
   interimResults: boolean;
   maxAlternatives: number;
-  onresult: ((event: SpeechRecognitionEvent) => void) | null;
-  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
   start(): void;
   abort(): void;
@@ -25,7 +29,7 @@ type RecognitionConstructor = new () => Recognition;
 
 /** The browser's recognizer, under its standard name or Chrome's prefixed one. */
 function recognizer(): RecognitionConstructor | undefined {
-  const scope = window as unknown as {
+  const scope = ((globalThis as { window?: unknown }).window ?? {}) as {
     SpeechRecognition?: RecognitionConstructor;
     webkitSpeechRecognition?: RecognitionConstructor;
   };
@@ -33,19 +37,27 @@ function recognizer(): RecognitionConstructor | undefined {
   return scope.SpeechRecognition ?? scope.webkitSpeechRecognition;
 }
 
-/** Whether a request can be spoken here. Not in the Android app: its web view has no recognizer that works. */
+/**
+ * Whether a request can be spoken here: in an Android app new enough to hear it, or a browser with
+ * speech recognition. An older Android app's web view has no recognizer that works.
+ */
 export function canHearRequests(): boolean {
-  return !androidApp() && !!recognizer();
+  if (androidApp()) return !!androidHearing();
+
+  return !!recognizer();
 }
 
 /** Listens for one request, and resolves with what was said. Stops listening when `signal` aborts. */
 export function hearRequest(signal?: AbortSignal): Promise<string> {
+  const android = androidHearing();
+  if (android) return hearInApp(android.hearRequest.bind(android));
+
   const Recognizer = recognizer();
   if (!Recognizer) return Promise.reject(new Error("This browser can't hear requests. Type it instead."));
 
   return new Promise((resolve, reject) => {
     const recognition = new Recognizer();
-    recognition.lang = navigator.language || 'en-US';
+    recognition.lang = (globalThis as { navigator?: { language?: string } }).navigator?.language || 'en-US';
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
     let heard = '';
@@ -68,5 +80,22 @@ export function hearRequest(signal?: AbortSignal): Promise<string> {
     recognition.onend = () => (heard ? resolve(heard) : reject(new Error("I didn't hear anything. Try again.")));
     signal?.addEventListener('abort', () => recognition.abort(), { once: true });
     recognition.start();
+  });
+}
+
+/** Hears a request through the Android app: it answers with a `heard` or `heardError` event. */
+function hearInApp(hear: (id: string) => void): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const id = nativeId();
+    const stopListening = onNativeEvent((event) => {
+      if (event.type === 'heard' && event.id === id) {
+        stopListening();
+        resolve(event.text);
+      } else if (event.type === 'heardError' && event.id === id) {
+        stopListening();
+        reject(new Error(event.message));
+      }
+    });
+    hear(id);
   });
 }

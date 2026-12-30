@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -18,17 +19,26 @@ import android.os.PowerManager
  * The trip's foreground service. The trip itself runs in the web app, in MainActivity's web view;
  * this keeps the app running while it does, with the screen off or another app open. It shows the
  * story being told in a notification, with buttons that the web app answers (Bridge.kt), and holds
- * a wake lock so that GPS, speech and the web app's timers keep going.
+ * a wake lock so that GPS, speech and the web app's timers keep going. It also keeps the trip's
+ * media session (TripSession), which Android Auto and the lock screen show, up to date.
  *
  * Start it with `start(context)` and stop it with `stop(context)`. `onControl` receives the
- * notification's buttons.
+ * notification's buttons, and the media session's.
  */
 class TripService : Service() {
     companion object {
         private const val CHANNEL = "trip"
         private const val NOTIFICATION = 1
-        private const val ACTION_STOP = "stop"
-        private const val ACTION_SKIP = "skip"
+        const val ACTION_STOP = "stop"
+        const val ACTION_SKIP = "skip"
+        const val ACTION_PLAY = "play"
+        const val ACTION_PAUSE = "pause"
+
+        /** The Ask button: listen for a spoken request for the stories to come. */
+        const val ACTION_ASK = "ask"
+
+        /** A request already in words, e.g. from "Hey Google, play … on Jabberjaw". */
+        const val ACTION_REQUEST = "request"
 
         /** The notification's Pause or Resume button: which it is depends on whether speech is paused. */
         const val TOGGLE_PAUSE = "togglePause"
@@ -36,8 +46,11 @@ class TripService : Service() {
         /** The longest a trip keeps the phone awake: six hours, after which the wake lock lapses. */
         private const val WAKE_LOCK_MS = 6 * 60 * 60 * 1000L
 
-        /** Called with the notification's button that was pressed: "stop", "skip" or TOGGLE_PAUSE. */
-        var onControl: ((String) -> Unit)? = null
+        /**
+         * Called with the button that was pressed (one of the ACTION_ constants, or TOGGLE_PAUSE),
+         * and, for ACTION_REQUEST, the request's words. Set by the bridge while the web app is open.
+         */
+        var onControl: ((action: String, text: String?) -> Unit)? = null
 
         /** The running service, if there is one. */
         private var running: TripService? = null
@@ -57,12 +70,18 @@ class TripService : Service() {
         fun show(title: String, subtitle: String) {
             this.title = title
             this.subtitle = subtitle
-            running?.updateNotification()
+            running?.let { service ->
+                TripSession.showStory(service, title, subtitle)
+                service.updateNotification()
+            }
         }
 
         fun showPaused(paused: Boolean) {
             isPaused = paused
-            running?.updateNotification()
+            running?.let { service ->
+                TripSession.showPlaying(service, isRunning = true, isPaused = paused)
+                service.updateNotification()
+            }
         }
     }
 
@@ -74,7 +93,7 @@ class TripService : Service() {
         val action = intent?.action
         if (action != null) {
             val control = onControl
-            if (control != null) control(action) else if (action == ACTION_STOP) stopSelf()
+            if (control != null) control(action, null) else if (action == ACTION_STOP) stopSelf()
             return START_NOT_STICKY
         }
 
@@ -85,6 +104,8 @@ class TripService : Service() {
         }
 
         running = this
+        TripSession.showPlaying(this, isRunning = true, isPaused = isPaused)
+        TripSession.showStory(this, title, subtitle)
         goForeground()
         if (wakeLock == null) {
             wakeLock = getSystemService(PowerManager::class.java)
@@ -98,7 +119,10 @@ class TripService : Service() {
     override fun onDestroy() {
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
-        if (running === this) running = null
+        if (running === this) {
+            running = null
+            TripSession.showPlaying(this, isRunning = false, isPaused = false)
+        }
         super.onDestroy()
     }
 
@@ -108,8 +132,12 @@ class TripService : Service() {
             .createNotificationChannel(NotificationChannel(CHANNEL, "Trip", NotificationManager.IMPORTANCE_LOW))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val hasLocation = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            // The microphone, for the Ask button with the screen off: only once it is allowed, or starting fails.
+            val hasMicrophone = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
-                (if (hasLocation) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+                (if (hasLocation) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0) or
+                (if (hasMicrophone) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
             startForeground(NOTIFICATION, notification(), type)
         } else {
             startForeground(NOTIFICATION, notification())
@@ -128,16 +156,30 @@ class TripService : Service() {
             .setContentText(subtitle.ifEmpty { "Jabberjaw" })
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(button(if (isPaused) "Resume" else "Pause", TOGGLE_PAUSE, 1))
-            .addAction(button("Skip", ACTION_SKIP, 2))
-            .addAction(button("Stop", ACTION_STOP, 3))
+            // Shown as media controls, on the lock screen too, tied to the trip's media session.
+            .setStyle(
+                Notification.MediaStyle()
+                    .setMediaSession(TripSession.get(this).sessionToken)
+                    .setShowActionsInCompactView(0, 1, 2),
+            )
+            .addAction(
+                button(
+                    if (isPaused) "Resume" else "Pause",
+                    if (isPaused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
+                    TOGGLE_PAUSE,
+                    1,
+                ),
+            )
+            .addAction(button("Skip", android.R.drawable.ic_media_next, ACTION_SKIP, 2))
+            .addAction(button("Ask", android.R.drawable.ic_btn_speak_now, ACTION_ASK, 4))
+            .addAction(button("Stop", android.R.drawable.ic_menu_close_clear_cancel, ACTION_STOP, 3))
             .build()
     }
 
-    private fun button(label: String, action: String, requestCode: Int): Notification.Action {
+    private fun button(label: String, icon: Int, action: String, requestCode: Int): Notification.Action {
         val intent = PendingIntent.getService(
             this, requestCode, Intent(this, TripService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Action.Builder(null, label, intent).build()
+        return Notification.Action.Builder(Icon.createWithResource(this, icon), label, intent).build()
     }
 }

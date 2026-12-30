@@ -21,8 +21,11 @@
  */
 import { z } from 'zod';
 
-/** The bridge this file was written for. Older installs have a lower number. */
-export const BRIDGE_VERSION = 1;
+/**
+ * The bridge this file was written for. Older installs have a lower number. 2 added `hearRequest`,
+ * the `heard`, `heardError`, `request` and `requestError` events, and the `start` control.
+ */
+export const BRIDGE_VERSION = 2;
 
 /** What the Android app offers, as `window.JabberjawAndroid` (Bridge.kt). */
 export type AndroidApp = {
@@ -69,6 +72,12 @@ export type AndroidApp = {
 
   /** What the notification shows: the story being told, and its subject. */
   nowPlaying(title: string, subtitle: string): void;
+
+  /**
+   * Listen for one spoken request with the phone's speech recognizer; a `heard` or `heardError`
+   * event with this id follows. Since version 2: check `version()` first.
+   */
+  hearRequest?(id: string): void;
 };
 
 /** The page's window, as far as the bridge needs it: where the Android app's events arrive, and the app itself. */
@@ -112,8 +121,24 @@ export const NativeEventSchema = z.discriminatedUnion('type', [
   /** The timer with this id is due. */
   z.object({ type: z.literal('timer'), id: z.string() }),
 
-  /** A button on the notification. */
-  z.object({ type: z.literal('control'), action: z.enum(['stop', 'pause', 'play', 'skip']) }),
+  /**
+   * A button on the notification, in Android Auto, or on a headset. `start` (since version 2) asks
+   * to start a trip, e.g. Play pressed in the car with no trip going.
+   */
+  z.object({ type: z.literal('control'), action: z.enum(['stop', 'pause', 'play', 'skip', 'start']) }),
+
+  /** What was heard for `hearRequest` with this id, or why nothing was. Since version 2. */
+  z.object({ type: z.literal('heard'), id: z.string(), text: z.string() }),
+  z.object({ type: z.literal('heardError'), id: z.string(), message: z.string() }),
+
+  /**
+   * A request for the stories to come, from the app rather than the page: said after the Ask button
+   * on the notification or in Android Auto, or "Hey Google, play … on Jabberjaw". Since version 2.
+   */
+  z.object({ type: z.literal('request'), text: z.string() }),
+
+  /** The Ask button heard nothing, or has no microphone. Since version 2. */
+  z.object({ type: z.literal('requestError'), message: z.string() }),
 ]);
 
 export type NativeEvent = z.infer<typeof NativeEventSchema>;
@@ -131,6 +156,14 @@ export function onNativeEvent(listener: (event: NativeEvent) => void): () => voi
   const page = host();
   page?.addEventListener(NATIVE_EVENT, handle);
   return () => page?.removeEventListener(NATIVE_EVENT, handle);
+}
+
+/** The Android app, when it can hear requests: from bridge version 2. */
+export function androidHearing(): (AndroidApp & { hearRequest(id: string): void }) | undefined {
+  const android = androidApp();
+  if (!android || android.version() < 2 || !android.hearRequest) return undefined;
+
+  return android as AndroidApp & { hearRequest(id: string): void };
 }
 
 /** A new id for a speech or timer request. */
