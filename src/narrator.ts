@@ -33,6 +33,13 @@ const BROWSER_CHUNK_MIN_CHARS = 1;
  */
 const SERVER_CHUNK_MIN_CHARS = 220;
 
+/**
+ * The smallest first chunk of a story, in characters, for an OpenAI voice: one sentence, so that
+ * the voice is fetched, and heard, as soon as the story's first sentence is written. Any longer,
+ * and the music between stories would end before the voice is ready.
+ */
+const SERVER_FIRST_CHUNK_MIN_CHARS = 1;
+
 type Chunk = {
   text: string;
 
@@ -80,12 +87,26 @@ export class Narrator {
   /** What to do when the Android app says the speech with this id is done. */
   private nativeDone = new Map<string, () => void>();
 
+  /** How many chunks this story has queued so far, since the first is kept short. */
+  private chunksQueued = 0;
+
+  /** Called when the next chunk is heard (`whenSpeaking`). */
+  private speakingWaiters: (() => void)[] = [];
+
+  /** The chunk the Android app is fetching or playing, whose `speechStarted` event marks it heard. */
+  private nativeStarting?: string;
+
   /** The story being told, if it's kept: its speech's cost is kept with it. Cleared by reset(). */
   storyId?: string;
 
   constructor(public voice: VoiceSettings) {
     if (this.android) {
       onNativeEvent((event) => {
+        if (event.type === 'speechStarted' && event.id === this.nativeStarting) {
+          this.nativeStarting = undefined;
+          this.markSpeaking();
+        }
+
         if (event.type !== 'speechDone') return;
 
         const done = this.nativeDone.get(event.id);
@@ -123,6 +144,9 @@ export class Narrator {
     if (this.utterance) this.utterance.onend = this.utterance.onerror = null;
     this.utterance = undefined;
     this.nativeDone.clear();
+    this.chunksQueued = 0;
+    this.nativeStarting = undefined;
+    this.markSpeaking();
     if (this.android) this.android.stopSpeech();
     else speechSynthesis.cancel();
     this.audio.pause();
@@ -133,11 +157,16 @@ export class Narrator {
   push(text: string) {
     this.buffer += text;
 
-    const minChars = this.voice.engine === 'server' ? SERVER_CHUNK_MIN_CHARS : BROWSER_CHUNK_MIN_CHARS;
     let cut = 0;
     for (const sentenceEnd of this.buffer.matchAll(SENTENCE_END)) {
       const end = sentenceEnd.index! + sentenceEnd[0].length;
-      if (end - cut >= minChars || this.voice.engine === 'browser') {
+      const minChars =
+        this.voice.engine === 'browser'
+          ? BROWSER_CHUNK_MIN_CHARS
+          : this.chunksQueued === 0
+            ? SERVER_FIRST_CHUNK_MIN_CHARS
+            : SERVER_CHUNK_MIN_CHARS;
+      if (end - cut >= minChars) {
         this.enqueue(this.buffer.slice(cut, end));
         cut = end;
       }
@@ -196,6 +225,14 @@ export class Narrator {
     else this.playNext();
   }
 
+  /**
+   * Resolves when the next chunk is heard: after its audio has been fetched, when it starts to
+   * play. Also resolves on `reset()`. For the music between stories, which plays on until then.
+   */
+  whenSpeaking(): Promise<void> {
+    return new Promise((resolve) => this.speakingWaiters.push(resolve));
+  }
+
   get isSpeaking() {
     return this.isPlaying;
   }
@@ -211,6 +248,7 @@ export class Narrator {
     if (!text) return;
 
     const chunk: Chunk = { text };
+    this.chunksQueued++;
     if (this.voice.engine === 'server' && this.android) {
       chunk.nativeId = nativeId();
       this.android.prepareServerSpeech(chunk.nativeId, text, this.voice.serverVoice, this.storyId ?? '');
@@ -282,6 +320,7 @@ export class Narrator {
 
     if (url) {
       this.audio.src = url;
+      this.audio.onplaying = () => gen === this.generation && this.markSpeaking();
       this.audio.onended = done;
       this.audio.onerror = done;
       if (!this.isPaused) this.audio.play().catch(done);
@@ -294,6 +333,7 @@ export class Narrator {
         utterance.lang = voice.lang;
       }
 
+      utterance.onstart = () => gen === this.generation && this.markSpeaking();
       utterance.onend = done;
       utterance.onerror = done;
 
@@ -316,8 +356,18 @@ export class Narrator {
       this.playNext();
     });
 
+    // From bridge version 3 the app says when the chunk is heard; an older one is taken at its word now.
+    if (android.version() >= 3) this.nativeStarting = id;
+    else this.markSpeaking();
+
     if (chunk.nativeId) android.playServerSpeech(id, this.voice.rate);
     else android.speak(id, chunk.text, this.voice.rate);
+  }
+
+  private markSpeaking() {
+    const waiters = this.speakingWaiters;
+    this.speakingWaiters = [];
+    waiters.forEach((resolve) => resolve());
   }
 
   /**

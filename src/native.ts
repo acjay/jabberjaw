@@ -23,9 +23,10 @@ import { z } from 'zod';
 
 /**
  * The bridge this file was written for. Older installs have a lower number. 2 added `hearRequest`,
- * the `heard`, `heardError`, `request` and `requestError` events, and the `start` control.
+ * the `heard`, `heardError`, `request` and `requestError` events, and the `start` control. 3 added
+ * the `speechStarted` event.
  */
-export const BRIDGE_VERSION = 2;
+export const BRIDGE_VERSION = 3;
 
 /** What the Android app offers, as `window.JabberjawAndroid` (Bridge.kt). */
 export type AndroidApp = {
@@ -114,6 +115,9 @@ export const NativeEventSchema = z.discriminatedUnion('type', [
 
   /** Location cannot be had, e.g. the permission was refused. */
   z.object({ type: z.literal('locationError'), message: z.string() }),
+
+  /** The speech with this id has started to be heard, after any fetch. Since version 3. */
+  z.object({ type: z.literal('speechStarted'), id: z.string() }),
 
   /** The speech with this id has finished, or was given up on. */
   z.object({ type: z.literal('speechDone'), id: z.string() }),

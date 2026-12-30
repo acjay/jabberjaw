@@ -37,6 +37,13 @@ describe('the music', () => {
     expect(chunkBeats('dominant')).toBe(1);
   });
 
+  it('plucks the D again, softly and alone, while it waits for the story to be heard', () => {
+    const notes = chunkNotes('waiting', steadyMelody(0.5));
+    expect(notes.map((note) => [note.voice, note.midi, note.beat, note.beats])).toEqual([['bass', 50, 0, 2]]);
+    expect(notes[0].velocity).toBeLessThan(1);
+    expect(chunkBeats('waiting')).toBe(2);
+  });
+
   it('leads back out of a story with D and B, to the ground', () => {
     expect(bassOf('homecoming')).toEqual([
       [50, 0, 1.5],

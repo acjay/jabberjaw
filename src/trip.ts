@@ -570,8 +570,10 @@ export class Trip {
           });
           this.updateMediaSession(event.title, subject?.name);
 
-          // The story's words wait, queued, while the music leads into it.
+          // The story's words wait, queued, while the music leads into it; the music holds its D
+          // until the voice is heard, so there is no silence for the story's first words to fall into.
           void this.music.introduce(signal).then(this.narrator.hold());
+          void this.narrator.whenSpeaking().then(() => this.music.wordsStarted());
           if (subject) {
             this.markStart(prepared.request.storyId ?? crypto.randomUUID(), event.title, subject);
 
