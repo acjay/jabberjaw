@@ -49,6 +49,15 @@ const LOOKAHEAD_S = 3;
 /** How often the scheduler looks for notes to schedule, in milliseconds. */
 const TICK_MS = 250;
 
+/**
+ * How far from now the first note is scheduled, when the music starts or comes back after a
+ * story, in seconds: a moment, so that the note is not already late when the audio thread gets it.
+ */
+const START_DELAY_S = 0.1;
+
+/** How far from now the music picks up after the scheduler wakes up late, in seconds. */
+const CATCH_UP_DELAY_S = 0.05;
+
 /** The music's loudness, from 0 to 1, overall and for each voice: well under the narrator's voice. */
 const MASTER_GAIN = 0.35;
 const VOICE_GAIN: Record<Voice, number> = { bass: 0.55, melody: 0.32 };
@@ -64,6 +73,9 @@ const REVERB_S = 2.2;
 const REVERB_GAIN = 0.3;
 const DRY_GAIN = 0.85;
 
+/** How sharply the made-up room's ringing dies away: its loudness falls as the remaining time to this power. */
+const REVERB_DECAY_POWER = 3;
+
 /** How long a plucked string rings before it has faded by 60 dB, in seconds, and how long its sample is. */
 const RING_S = 2.5;
 const SAMPLE_S = 3;
@@ -71,8 +83,12 @@ const SAMPLE_S = 3;
 /** How quickly a note fades once the next note in its voice takes over, in seconds (a time constant). */
 const RELEASE_S = 0.06;
 
-/** How long the D before a story rings on after the story starts, in seconds. */
+/** How long after it starts to fade a cut-short note is stopped, in seconds: by then it is silent. */
+const RELEASE_STOP_S = RELEASE_S * 8;
+
+/** How long the D before a story rings on after the story starts, and how slowly it then fades, in seconds. */
 const DOMINANT_TAIL_S = 1.2;
+const DOMINANT_RELEASE_S = RELEASE_S * 4;
 
 /**
  * The longest the ground waits for a story to be ready, in seconds, before leading into it
@@ -93,6 +109,17 @@ const PLUCK_SMOOTHING_PASSES = 8;
 const PLUCK_EASE_IN_S = 0.008;
 
 /**
+ * How much of a sample, and of each of its two neighbors, goes into it when it is smoothed. The
+ * weights add up to 1, so smoothing takes away the high frequencies without making it louder.
+ */
+const SMOOTHING_SELF = 0.5;
+const SMOOTHING_NEIGHBOR = 0.25;
+
+/** The A above middle C, by which MIDI note numbers are tuned: its number, and its frequency in hertz. */
+const A4_MIDI = 69;
+const A4_HZ = 440;
+
+/**
  * Where the music is: not playing, playing the ground, playing the ground while a story gets
  * ready, heading into a story, or holding while a story is told.
  */
@@ -104,20 +131,31 @@ type PlayedNote = { voice: Voice; gain: GainNode; source: AudioBufferSourceNode 
 /** A chunk that has been scheduled: which it is, when it starts on the audio clock, and its notes. */
 type ScheduledChunk = { chunk: Chunk; startsAt: number; beats: number; notes: PlayedNote[] };
 
+/** A plucked string's sound, and how fast to play it to get the note's exact pitch. */
+type Pluck = { buffer: AudioBuffer; playbackRate: number };
+
 /**
  * The interlude's player. `unlock()` from a tap, so the browser allows sound; then `play()` starts
- * the ground, `introduce()` plays the half cadence once the story is ready and resolves when it may start,
- * `returnHome()` plays the way back into the ground after a story, and `stop()` fades it out.
- * `pause()` and `resume()` hold it where it is.
+ * the ground, `introduce()` plays the half cadence once the story is ready and resolves when it
+ * may start, `returnHome()` plays the way back into the ground after a story, and `stop()` fades
+ * it out. `pause()` and `resume()` hold it where it is.
  *
  * Without Web Audio, it is silent, and `introduce()` resolves at once.
  */
 export class Interlude {
   private context?: AudioContext;
+
+  /** Where every note goes: through the overall volume, the tone filter, and the reverb, to the speakers. */
   private output?: GainNode;
-  private plucks = new Map<number, { buffer: AudioBuffer; playbackRate: number }>();
+
+  /** Each note's plucked string, by MIDI note number, made the first time it is played. */
+  private plucks = new Map<number, Pluck>();
+
   private state: State = 'off';
+
+  /** Stops the scheduler (`schedule`) when the music stops. */
   private loop?: AbortController;
+
   private melody = new Melody();
 
   /** The next chunk to schedule, and when it starts on the audio clock. */
@@ -149,34 +187,15 @@ export class Interlude {
     const context = this.context;
     if (!context || this.state !== 'off') return;
 
-    // The notes go through the tone filter, then to the speakers both directly and through the reverb.
-    const tone = context.createBiquadFilter();
-    tone.type = 'lowpass';
-    tone.frequency.value = TONE_CUTOFF_HZ;
-    tone.Q.value = TONE_Q;
-
-    const dry = context.createGain();
-    dry.gain.value = DRY_GAIN;
-    tone.connect(dry).connect(context.destination);
-
-    const room = context.createConvolver();
-    room.buffer = this.reverb ??= roomResponse(context);
-
-    const wet = context.createGain();
-    wet.gain.value = REVERB_GAIN;
-    tone.connect(room).connect(wet).connect(context.destination);
-
-    this.output = context.createGain();
-    this.output.gain.value = MASTER_GAIN;
-    this.output.connect(tone);
+    this.output = this.connectOutput(context);
     this.lastNote = {};
     this.scheduled = [];
 
     this.state = 'ground';
     this.nextChunk = 'groundFirstHalf';
-    this.nextChunkAt = context.currentTime + 0.1;
+    this.nextChunkAt = context.currentTime + START_DELAY_S;
     this.loop = new AbortController();
-    void this.schedule(this.loop.signal);
+    void this.schedule(context, this.loop.signal);
   }
 
   /**
@@ -190,8 +209,11 @@ export class Interlude {
 
     this.state = 'awaiting';
 
+    // Lead into the story when it is ready, or after READY_TIMEOUT_S if it never is.
     const readyOrTooLong = Promise.race([isReady, sleep(READY_TIMEOUT_S * 1000, signal)]);
     void readyOrTooLong.then(() => this.cadenceSoon());
+
+    // `scheduleNextChunk` resolves this a beat after the D (`resolveIntro`).
     return new Promise<void>((resolve) => {
       this.introWaiters.push(resolve);
       signal.addEventListener('abort', () => resolve(), { once: true });
@@ -203,7 +225,7 @@ export class Interlude {
     const context = this.context;
     if (!context || this.state === 'off') return;
 
-    // A story that never started, e.g. one skipped while the music led into it.
+    // A story that never started, e.g. one skipped while the music led into it: the ground plays on.
     if (this.state === 'awaiting' || this.state === 'introducing') {
       this.state = 'ground';
       this.resolveIntro();
@@ -212,15 +234,18 @@ export class Interlude {
 
     if (this.state !== 'holding') return;
 
+    // The scheduler wakes up again now that the state is `ground`, and starts with the homecoming.
     this.state = 'ground';
     this.nextChunk = 'homecoming';
-    this.nextChunkAt = Math.max(this.nextChunkAt, context.currentTime + 0.1);
+    this.nextChunkAt = Math.max(this.nextChunkAt, context.currentTime + START_DELAY_S);
   }
 
+  /** Holds the music where it is, notes scheduled ahead and all, by holding the audio clock. */
   pause() {
     void this.context?.suspend();
   }
 
+  /** Carries on from where `pause()` held the music. */
   resume() {
     void this.context?.resume();
   }
@@ -236,20 +261,55 @@ export class Interlude {
     this.output = undefined;
     if (!context || !output) return;
 
+    // Fade the whole output, which reaches silence within FADE_OUT_S, then let go of it, and with
+    // it every note still scheduled.
     output.gain.setTargetAtTime(0, context.currentTime, FADE_OUT_S / 3);
-    setTimeout(() => output.disconnect(), FADE_OUT_S * 2000);
+    setTimeout(() => output.disconnect(), FADE_OUT_S * 2 * 1000);
   }
 
-  /** Schedules chunks as their time comes near, until stopped. */
-  private async schedule(signal: AbortSignal) {
+  /**
+   * Builds the path every note goes through, and returns its start: the overall volume, then the
+   * tone filter, then the speakers, both directly and through the reverb.
+   */
+  private connectOutput(context: AudioContext): GainNode {
+    const tone = context.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = TONE_CUTOFF_HZ;
+    tone.Q.value = TONE_Q;
+
+    // The dry sound, straight to the speakers.
+    const dry = context.createGain();
+    dry.gain.value = DRY_GAIN;
+    tone.connect(dry).connect(context.destination);
+
+    // The reverb: the same sound, played through the made-up room's ringing.
+    const room = context.createConvolver();
+    room.buffer = this.reverb ??= roomResponse(context);
+
+    const wet = context.createGain();
+    wet.gain.value = REVERB_GAIN;
+    tone.connect(room).connect(wet).connect(context.destination);
+
+    const output = context.createGain();
+    output.gain.value = MASTER_GAIN;
+    output.connect(tone);
+    return output;
+  }
+
+  /**
+   * The scheduler: every TICK_MS, until stopped, schedules the chunks that start within
+   * LOOKAHEAD_S. While a story is told (`holding`), it schedules nothing, and picks up again when
+   * `returnHome()` changes the state.
+   */
+  private async schedule(context: AudioContext, signal: AbortSignal) {
     while (!signal.aborted) {
-      const context = this.context!;
+      const now = context.currentTime;
 
       // Woken later than the look-ahead covers, e.g. with timers held up while the screen was off:
       // pick up from now rather than play everything missed at once.
-      if (this.nextChunkAt < context.currentTime) this.nextChunkAt = context.currentTime + 0.05;
+      if (this.nextChunkAt < now) this.nextChunkAt = now + CATCH_UP_DELAY_S;
 
-      this.scheduled = this.scheduled.filter((chunk) => chunk.startsAt + chunk.beats * BEAT_S > context.currentTime);
+      this.forgetFinishedChunks(now);
       while (this.state !== 'off' && this.state !== 'holding' && this.nextChunkAt < context.currentTime + LOOKAHEAD_S) {
         this.scheduleNextChunk(context);
       }
@@ -277,9 +337,9 @@ export class Interlude {
 
     this.state = 'introducing';
 
-    // Forget chunks that have finished playing: only those still to come can be called off.
+    // Only chunks still to come can be called off.
     const now = context.currentTime;
-    this.scheduled = this.scheduled.filter((chunk) => chunk.startsAt + chunk.beats * BEAT_S > now);
+    this.forgetFinishedChunks(now);
 
     // The first second half of a bar that has not started yet, with a moment to spare, so that
     // none of its notes is already sounding when it is called off.
@@ -309,6 +369,17 @@ export class Interlude {
     this.nextChunkAt = calledOff[0].startsAt;
   }
 
+  /** Drops the chunks that have finished playing from `scheduled`. */
+  private forgetFinishedChunks(now: number) {
+    this.scheduled = this.scheduled.filter((chunk) => chunk.startsAt + chunk.beats * BEAT_S > now);
+  }
+
+  /**
+   * Schedules the next chunk's notes, at `nextChunkAt`, then works out which chunk comes after
+   * it. While leading into a story, the ground's second half of a bar becomes the half cadence,
+   * which the D follows. After the D, the music holds while the story is told, and `introduce()`
+   * resolves a beat later, when the story starts.
+   */
   private scheduleNextChunk(context: AudioContext) {
     const isIntroducing = this.state === 'introducing';
     const chunk = this.nextChunk === 'groundSecondHalf' && isIntroducing ? 'halfCadence' : this.nextChunk;
@@ -317,19 +388,31 @@ export class Interlude {
     this.scheduled.push({ chunk, startsAt, beats: chunkBeats(chunk), notes });
 
     this.nextChunkAt = startsAt + chunkBeats(chunk) * BEAT_S;
-    if (chunk === 'halfCadence') {
-      this.nextChunk = 'dominant';
-    } else if (chunk === 'dominant') {
-      // The story starts a beat after the D, which then rings on a little under its first words.
-      this.state = 'holding';
-      this.nextChunk = 'groundFirstHalf';
-      this.lastNote.bass?.gain.gain.setTargetAtTime(0, this.nextChunkAt + DOMINANT_TAIL_S, RELEASE_S * 4);
-
-      const untilStory = (this.nextChunkAt - context.currentTime) * 1000;
-      void sleep(untilStory, this.loop!.signal).then(() => this.resolveIntro());
-    } else {
-      this.nextChunk = chunkAfter(chunk);
+    switch (chunk) {
+      case 'halfCadence':
+        this.nextChunk = 'dominant';
+        break;
+      case 'dominant':
+        this.holdForStory(context);
+        break;
+      default:
+        this.nextChunk = chunkAfter(chunk);
     }
+  }
+
+  /**
+   * After the D: stops scheduling while the story is told, and lets `introduce()` resolve when the
+   * story should start, a beat after the D (now `nextChunkAt`). The D rings on a little under the
+   * story's first words, then fades.
+   */
+  private holdForStory(context: AudioContext) {
+    const storyStartsAt = this.nextChunkAt;
+    this.state = 'holding';
+    this.nextChunk = 'groundFirstHalf';
+    this.lastNote.bass?.gain.gain.setTargetAtTime(0, storyStartsAt + DOMINANT_TAIL_S, DOMINANT_RELEASE_S);
+
+    const untilStoryMs = (storyStartsAt - context.currentTime) * 1000;
+    void sleep(untilStoryMs, this.loop!.signal).then(() => this.resolveIntro());
   }
 
   /** Schedules one plucked note, cutting short the note before it in the same voice. */
@@ -337,6 +420,7 @@ export class Interlude {
     const output = this.output;
     if (!output) return undefined;
 
+    // The note's string, played through its voice's volume.
     const startsAt = chunkStartsAt + note.beat * BEAT_S;
     const { buffer, playbackRate } = this.pluck(context, note.midi);
     const source = context.createBufferSource();
@@ -347,10 +431,11 @@ export class Interlude {
     gain.gain.value = VOICE_GAIN[note.voice];
     source.connect(gain).connect(output);
 
+    // A string stops ringing when the same voice plays its next note, as a guitarist's finger would stop it.
     const previous = this.lastNote[note.voice];
     if (previous) {
       previous.gain.gain.setTargetAtTime(0, startsAt, RELEASE_S);
-      previous.source.stop(startsAt + RELEASE_S * 8);
+      previous.source.stop(startsAt + RELEASE_STOP_S);
     }
 
     source.start(startsAt);
@@ -362,10 +447,10 @@ export class Interlude {
   }
 
   /** A plucked string for this note, made once and then reused. */
-  private pluck(context: AudioContext, midi: number): { buffer: AudioBuffer; playbackRate: number } {
+  private pluck(context: AudioContext, midi: number): Pluck {
     let pluck = this.plucks.get(midi);
     if (!pluck) {
-      pluck = pluckString(context, 440 * 2 ** ((midi - 69) / 12));
+      pluck = pluckString(context, A4_HZ * 2 ** ((midi - A4_MIDI) / 12));
       this.plucks.set(midi, pluck);
     }
 
@@ -380,55 +465,67 @@ export class Interlude {
 }
 
 /**
- * A plucked string at `frequency`, by the Karplus-Strong method: a burst of noise one period long,
- * smoothed so the pluck is soft, then fed back through a delay of one period, averaged and
- * slightly damped each time round. The delay is a whole number of samples, so the sample is played
- * at `playbackRate` to bring it exactly to `frequency`.
+ * A plucked string at `frequency`, by the Karplus-Strong method: a burst of noise one period long
+ * (`softPluck`), then the same period played over and over, a little quieter and softer each time
+ * round, as a real string's vibration dies away and loses its upper harmonics.
+ *
+ * The period is a whole number of samples, so the sample comes out slightly off pitch; it is
+ * played at `playbackRate` to bring it exactly to `frequency`.
  */
-export function pluckString(
-  context: BaseAudioContext,
-  frequency: number,
-): { buffer: AudioBuffer; playbackRate: number } {
+export function pluckString(context: BaseAudioContext, frequency: number): Pluck {
   const sampleRate = context.sampleRate;
   const period = Math.max(2, Math.round(sampleRate / frequency));
   const playbackRate = (period * frequency) / sampleRate;
 
-  // The pluck: noise, smoothed many times over (a soft thumb, not a pick), without any offset from zero.
-  let burst = Float32Array.from({ length: period }, () => Math.random() * 2 - 1);
-  for (let pass = 0; pass < PLUCK_SMOOTHING_PASSES; pass++) {
-    burst = burst.map(
-      (sample, index) =>
-        0.25 * burst[(index + period - 1) % period] + 0.5 * sample + 0.25 * burst[(index + 1) % period],
-    );
-  }
+  // How much each trip round the string keeps, so that it fades by 60 dB (to a thousandth of its
+  // loudness) over RING_S.
+  const periodsInRing = (sampleRate * RING_S) / period;
+  const keptPerPeriod = 10 ** (-3 / periodsInRing);
 
-  const mean = burst.reduce((sum, sample) => sum + sample, 0) / period;
-
-  // Each time round the loop, the string loses enough to fade by 60 dB over RING_S, and is softened
-  // by averaging each sample with its neighbors, centered so the pitch stays exact: its upper
-  // harmonics, the twang, die away well before the note does.
-  const lossPerPeriod = 10 ** ((-3 * period) / (sampleRate * RING_S));
   const length = Math.floor(sampleRate * SAMPLE_S);
   const samples = new Float32Array(length);
-  for (let index = 0; index < length; index++) {
-    if (index < period) {
-      samples[index] = burst[index] - mean;
-      continue;
-    }
-
+  samples.set(softPluck(period));
+  for (let index = period; index < length; index++) {
+    // The sample one period back, smoothed with its neighbors, which takes away the twang. The
+    // neighbors sit evenly either side of it, so the pitch stays exact.
     const before = index > period ? samples[index - period - 1] : 0;
     const after = samples[index - period + 1];
-    samples[index] = lossPerPeriod * (0.25 * before + 0.5 * samples[index - period] + 0.25 * after);
+    const smoothed =
+      SMOOTHING_NEIGHBOR * before + SMOOTHING_SELF * samples[index - period] + SMOOTHING_NEIGHBOR * after;
+    samples[index] = keptPerPeriod * smoothed;
   }
 
   // Loudest at 1, and eased in over a few milliseconds so the pluck does not click.
   const peak = samples.reduce((loudest, sample) => Math.max(loudest, Math.abs(sample)), 0) || 1;
-  const easeIn = Math.floor(sampleRate * PLUCK_EASE_IN_S);
-  for (let index = 0; index < length; index++) samples[index] = (samples[index] / peak) * Math.min(1, index / easeIn);
+  const easeInSamples = Math.floor(sampleRate * PLUCK_EASE_IN_S);
+  for (let index = 0; index < length; index++) {
+    samples[index] = (samples[index] / peak) * Math.min(1, index / easeInSamples);
+  }
 
   const buffer = context.createBuffer(1, length, sampleRate);
   buffer.copyToChannel(samples, 0);
   return { buffer, playbackRate };
+}
+
+/**
+ * The start of a plucked string, one period long: random noise, smoothed many times over so that
+ * it sounds like the flesh of a thumb rather than a pick, and centered on zero so the string does
+ * not thump.
+ */
+function softPluck(period: number): Float32Array {
+  let burst = Float32Array.from({ length: period }, () => Math.random() * 2 - 1);
+  for (let pass = 0; pass < PLUCK_SMOOTHING_PASSES; pass++) {
+    // Each sample with its neighbors, wrapping round at the ends, since the burst repeats.
+    burst = burst.map(
+      (sample, index) =>
+        SMOOTHING_NEIGHBOR * burst[(index + period - 1) % period] +
+        SMOOTHING_SELF * sample +
+        SMOOTHING_NEIGHBOR * burst[(index + 1) % period],
+    );
+  }
+
+  const mean = burst.reduce((sum, sample) => sum + sample, 0) / period;
+  return burst.map((sample) => sample - mean);
 }
 
 /**
@@ -441,8 +538,8 @@ function roomResponse(context: BaseAudioContext): AudioBuffer {
   for (let channel = 0; channel < 2; channel++) {
     const samples = room.getChannelData(channel);
     for (let index = 0; index < length; index++) {
-      const fraction = index / length;
-      samples[index] = (Math.random() * 2 - 1) * (1 - fraction) ** 3;
+      const remaining = 1 - index / length;
+      samples[index] = (Math.random() * 2 - 1) * remaining ** REVERB_DECAY_POWER;
     }
   }
 
