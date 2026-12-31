@@ -20,13 +20,15 @@ import java.util.UUID
  * voice's audio from the server's `/api/tts`, fetched ahead while earlier chunks play. When an
  * OpenAI chunk cannot be fetched, its text is spoken in Android's voice instead.
  *
- * Every chunk has an id from the web app, and `onDone` is called with it once the chunk has been
- * spoken, or given up on. It runs on the main thread, as do all of this class's methods.
+ * Every chunk has an id from the web app. `onReady` is called with an OpenAI chunk's id once its
+ * audio has been fetched, or could not be, and `onDone` with any chunk's once it has been spoken,
+ * or given up on. They run on the main thread, as do all of this class's methods.
  */
 class Speaker(
     private val context: Context,
     private val scope: CoroutineScope,
     private val server: () -> String,
+    private val onReady: (String) -> Unit,
     private val onDone: (String) -> Unit,
 ) {
     /** Android's voice (https://developer.android.com/reference/android/speech/tts/TextToSpeech), once it is ready. */
@@ -92,6 +94,10 @@ class Speaker(
                 }
         }
         prepared[id] = Prepared(text, audio)
+        scope.launch {
+            runCatching { audio.await() }
+            if (prepared[id]?.audio === audio || (current as? Current.Waiting)?.id == id) onReady(id)
+        }
     }
 
     /** Plays the chunk `prepareServerSpeech` fetched under `id`, or says its text if the fetch failed. */

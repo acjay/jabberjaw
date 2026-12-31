@@ -18,9 +18,9 @@ import org.json.JSONObject
 /**
  * The version of the bridge, which the web app reads to know what this build offers (src/native.ts).
  * 2 added `hearRequest`, the `heard`, `heardError`, `request` and `requestError` events, and the
- * `start` control.
+ * `start` control. 3 added the `speechReady` event.
  */
-private const val BRIDGE_VERSION = 2
+private const val BRIDGE_VERSION = 3
 
 /** How often, at most, Android sends a location: every 2 seconds, or 5 meters. */
 private const val LOCATION_INTERVAL_MS = 2_000L
@@ -54,7 +54,13 @@ class Bridge(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val timers = mutableMapOf<String, Runnable>()
-    private val speaker = Speaker(activity, scope, server) { id -> send(JSONObject().put("type", "speechDone").put("id", id)) }
+    private val speaker = Speaker(
+        activity,
+        scope,
+        server,
+        onReady = { id -> send(JSONObject().put("type", "speechReady").put("id", id)) },
+        onDone = { id -> send(JSONObject().put("type", "speechDone").put("id", id)) },
+    )
     private val locations = activity.getSystemService(LocationManager::class.java)
     private val listener = Listener(activity)
 
