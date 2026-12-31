@@ -259,9 +259,17 @@ export class Interlude {
   }
 
   /**
-   * The story is ready: the half cadence comes on the next third beat. Ground already scheduled
-   * from that beat on, which nobody has heard yet, is called off, so that the cadence does not
-   * wait out the look-ahead.
+   * Starts the lead into a story, once the story is ready to be heard.
+   *
+   * The half cadence replaces the second half of a bar (beats 3 and 4). Notes are scheduled up to
+   * `LOOKAHEAD_S` ahead, so by the time the story is ready, the next second half of a bar is
+   * usually already scheduled as ordinary ground. Rather than wait until after it, which would
+   * keep the listener waiting up to a few seconds more, this calls off that second half and
+   * everything scheduled after it, none of which has been heard yet, and has the cadence start in
+   * its place.
+   *
+   * When no second half is scheduled yet, there is nothing to call off: `scheduleNextChunk` turns
+   * the next one into the cadence when its turn comes, because the state is now `introducing`.
    */
   private cadenceSoon() {
     const context = this.context;
@@ -269,26 +277,34 @@ export class Interlude {
 
     this.state = 'introducing';
 
+    // Forget chunks that have finished playing: only those still to come can be called off.
     const now = context.currentTime;
     this.scheduled = this.scheduled.filter((chunk) => chunk.startsAt + chunk.beats * BEAT_S > now);
 
-    const replaced = this.scheduled.findIndex(
+    // The first second half of a bar that has not started yet, with a moment to spare, so that
+    // none of its notes is already sounding when it is called off.
+    const firstReplaced = this.scheduled.findIndex(
       (chunk) => chunk.chunk === 'groundSecondHalf' && chunk.startsAt > now + CALL_OFF_MARGIN_S,
     );
-    if (replaced < 0) return;
+    if (firstReplaced < 0) return;
 
-    const calledOff = this.scheduled.splice(replaced);
+    // Call off that chunk and every one after it: their notes never play.
+    const calledOff = this.scheduled.splice(firstReplaced);
     for (const note of calledOff.flatMap((chunk) => chunk.notes)) {
       note.source.stop();
       note.gain.disconnect();
     }
 
-    // The notes before the called-off ones are cut short when the cadence starts, at the same time.
+    // In each voice, the next note cuts short the last one scheduled (`playNote`). That was a
+    // called-off note, so point it at the last note that will still play instead: the cadence's G
+    // then cuts short the bass note sounding before it.
     const kept = this.scheduled.flatMap((chunk) => chunk.notes);
     this.lastNote = {
       bass: kept.filter((note) => note.voice === 'bass').at(-1),
       melody: kept.filter((note) => note.voice === 'melody').at(-1),
     };
+
+    // The cadence is scheduled next, starting where the called-off chunk would have.
     this.nextChunk = 'halfCadence';
     this.nextChunkAt = calledOff[0].startsAt;
   }
