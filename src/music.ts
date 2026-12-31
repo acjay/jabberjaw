@@ -56,6 +56,9 @@ const VOICE_GAIN: Record<Voice, number> = { bass: 0.55, melody: 0.32 };
 /** The tone: frequencies above this, in hertz, are softened, for a mellow sound. */
 const TONE_CUTOFF_HZ = 1500;
 
+/** How sharply the tone filter turns at its cutoff: low, for a gentle roll-off with no peak. */
+const TONE_Q = 0.5;
+
 /** The reverb: how long its made-up room rings, in seconds, and how loud it is next to the dry sound. */
 const REVERB_S = 2.2;
 const REVERB_GAIN = 0.3;
@@ -150,12 +153,15 @@ export class Interlude {
     const tone = context.createBiquadFilter();
     tone.type = 'lowpass';
     tone.frequency.value = TONE_CUTOFF_HZ;
-    tone.Q.value = 0.5;
+    tone.Q.value = TONE_Q;
+
     const dry = context.createGain();
     dry.gain.value = DRY_GAIN;
     tone.connect(dry).connect(context.destination);
+
     const room = context.createConvolver();
     room.buffer = this.reverb ??= roomResponse(context);
+
     const wet = context.createGain();
     wet.gain.value = REVERB_GAIN;
     tone.connect(room).connect(wet).connect(context.destination);
@@ -183,6 +189,7 @@ export class Interlude {
     if (this.state === 'off' || this.state === 'holding' || signal.aborted) return Promise.resolve();
 
     this.state = 'awaiting';
+
     const readyOrTooLong = Promise.race([isReady, sleep(READY_TIMEOUT_S * 1000, signal)]);
     void readyOrTooLong.then(() => this.cadenceSoon());
     return new Promise<void>((resolve) => {
@@ -261,8 +268,10 @@ export class Interlude {
     if (!context || this.state !== 'awaiting') return;
 
     this.state = 'introducing';
+
     const now = context.currentTime;
     this.scheduled = this.scheduled.filter((chunk) => chunk.startsAt + chunk.beats * BEAT_S > now);
+
     const replaced = this.scheduled.findIndex(
       (chunk) => chunk.chunk === 'groundSecondHalf' && chunk.startsAt > now + CALL_OFF_MARGIN_S,
     );
@@ -299,6 +308,7 @@ export class Interlude {
       this.state = 'holding';
       this.nextChunk = 'groundFirstHalf';
       this.lastNote.bass?.gain.gain.setTargetAtTime(0, this.nextChunkAt + DOMINANT_TAIL_S, RELEASE_S * 4);
+
       const untilStory = (this.nextChunkAt - context.currentTime) * 1000;
       void sleep(untilStory, this.loop!.signal).then(() => this.resolveIntro());
     } else {
@@ -316,6 +326,7 @@ export class Interlude {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = playbackRate;
+
     const gain = context.createGain();
     gain.gain.value = VOICE_GAIN[note.voice];
     source.connect(gain).connect(output);
@@ -328,6 +339,7 @@ export class Interlude {
 
     source.start(startsAt);
     source.stop(startsAt + SAMPLE_S);
+
     const played = { voice: note.voice, gain, source };
     this.lastNote[note.voice] = played;
     return played;
@@ -373,6 +385,7 @@ export function pluckString(
         0.25 * burst[(index + period - 1) % period] + 0.5 * sample + 0.25 * burst[(index + 1) % period],
     );
   }
+
   const mean = burst.reduce((sum, sample) => sum + sample, 0) / period;
 
   // Each time round the loop, the string loses enough to fade by 60 dB over RING_S, and is softened
